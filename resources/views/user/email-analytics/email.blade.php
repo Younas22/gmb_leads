@@ -33,10 +33,10 @@
                 <h2 class="text-base font-semibold text-gray-900 mb-3">Tracking</h2>
                 <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                     @foreach($tracking as $t)
-                        <div class="rounded-lg border px-3 py-2 {{ $t['ok'] ? 'border-emerald-200 bg-emerald-50/60' : 'border-gray-200 bg-gray-50' }}">
+                        <div class="rounded-lg border px-3 py-2 {{ $t['ok'] ? 'border-emerald-200 bg-emerald-50/60' : ($t['ok'] === false && $t['label'] === 'Delivered' ? 'border-red-200 bg-red-50/60' : 'border-gray-200 bg-gray-50') }}">
                             <div class="flex items-center justify-between gap-2">
                                 <span class="text-xs font-medium text-gray-600">{{ $t['label'] }}</span>
-                                <span class="text-sm font-semibold {{ $t['ok'] ? 'text-emerald-700' : 'text-gray-700' }}">
+                                <span class="text-sm font-semibold {{ $t['ok'] ? 'text-emerald-700' : ($t['ok'] === false && $t['label'] === 'Delivered' ? 'text-red-700' : 'text-gray-700') }}">
                                     @if($t['ok'])<i class="fas fa-check-circle mr-1"></i>@endif{{ $t['value'] }}
                                 </span>
                             </div>
