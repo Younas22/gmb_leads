@@ -244,7 +244,7 @@
         <div class="overflow-x-auto">
             <table class="ui-table min-w-full">
                 <thead>
-                    <tr><th>Business</th><th>Subject</th><th>Status</th><th>Clicks (est.)</th><th>Reply</th><th></th></tr>
+                    <tr><th>Business</th><th>Subject</th><th>Status</th><th>Clicks / opens (est.)</th><th>Reply</th><th></th></tr>
                 </thead>
                 <tbody>
                     @forelse($emails as $e)
@@ -264,7 +264,14 @@
                                 @if($e->isResend())
                                     {{ $e->provider_clicks_count }} <span class="text-xs text-gray-400">click{{ $e->provider_clicks_count == 1 ? '' : 's' }}</span>
                                     <div class="text-[11px] {{ $e->provider_opens_count ? 'text-emerald-600' : 'text-gray-400' }}">{{ $e->provider_opens_count ? 'Opened (' . $e->provider_opens_count . ')' : 'Not opened yet' }} · Resend</div>
-                                @elseif($e->link_tracking){{ $e->human_clicks_count }} <span class="text-xs text-gray-400">/ {{ $e->link_requests_count }} req.</span>@else<span class="text-xs text-gray-400">Not tracked</span>@endif
+                                @else
+                                    @if($e->link_tracking){{ $e->human_clicks_count }} <span class="text-xs text-gray-400">click{{ $e->human_clicks_count == 1 ? '' : 's' }} / {{ $e->link_requests_count }} req.</span>
+                                    @elseif($e->open_tracking)<span class="text-xs text-gray-400">No links to track</span>
+                                    @else<span class="text-xs text-gray-400">Not tracked</span>@endif
+                                    @if($e->open_tracking || $e->link_tracking)
+                                        <div class="text-[11px] {{ $e->pixel_opens_count ? 'text-emerald-600' : 'text-gray-400' }}">{{ $e->pixel_opens_count ? 'Opened (' . $e->pixel_opens_count . ')' : 'Not opened yet' }} · Gmail</div>
+                                    @endif
+                                @endif
                             </td>
                             <td>
                                 @if($e->reply)<span class="ui-badge is-ok">{{ $e->reply->label() }}</span>@else<span class="text-xs text-gray-400">—</span>@endif
