@@ -96,10 +96,49 @@ class OutboundEmail extends Model
     public function deliveryLabel(): string
     {
         if (!$this->isResend()) {
-            return 'Not available';
+            return $this->gmailDelivery()['label'];
         }
 
         return self::DELIVERY_LABELS[$this->delivery_status] ?? 'No delivery event yet';
+    }
+
+    /**
+     * Gmail has no delivery report, so delivery is inferred from what the inbox check and
+     * tracking saw (email:detect-replies looks for bounces at least every 10 minutes):
+     *   bounce notice in the thread  -> Bounced
+     *   reply or open seen           -> Delivered (proof: the recipient got it)
+     *   checked 10+ min after send   -> No bounce (most likely delivered)
+     *   otherwise                    -> Checking / Not available (no inbox read access)
+     *
+     * @return array{state: string, label: string, ok: ?bool, at: ?\Illuminate\Support\Carbon}
+     */
+    public function gmailDelivery(): array
+    {
+        if ($this->status !== self::STATUS_SENT) {
+            return ['state' => 'none', 'label' => 'Not sent', 'ok' => null, 'at' => null];
+        }
+        if ($this->bounced_at) {
+            return ['state' => 'bounced', 'label' => 'Bounced', 'ok' => false, 'at' => $this->bounced_at];
+        }
+
+        $reply = $this->relationLoaded('reply') ? $this->reply : $this->reply()->first();
+        $openedAt = EmailTrackingEvent::where('outbound_email_id', $this->id)
+            ->where('event_type', EmailTrackingEvent::OPENED)->where('classification', EmailTrackingEvent::HUMAN)
+            ->min('occurred_at');
+        $seen = collect([$reply?->reply_received_at, $openedAt ? \Illuminate\Support\Carbon::parse($openedAt) : null])->filter()->min();
+        if ($seen) {
+            return ['state' => 'delivered', 'label' => 'Delivered', 'ok' => true, 'at' => $seen];
+        }
+
+        if ($this->reply_checked_at && $this->sent_at && $this->reply_checked_at->gte($this->sent_at->copy()->addMinutes(10))) {
+            return ['state' => 'no_bounce', 'label' => 'No bounce', 'ok' => true, 'at' => $this->reply_checked_at];
+        }
+
+        $readsInbox = ConnectedEmailAccount::where('id', $this->connected_account_id)->get()->contains->canReadReplies();
+
+        return $readsInbox
+            ? ['state' => 'checking', 'label' => 'Checking for bounces', 'ok' => null, 'at' => null]
+            : ['state' => 'unknown', 'label' => 'Not available', 'ok' => null, 'at' => null];
     }
 
     /** "Unknown" emails are failed rows whose outcome could not be confirmed. */
