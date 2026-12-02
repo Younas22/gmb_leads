@@ -44,6 +44,12 @@ public function index(Request $request)
     $hasFollowUp    = $request->get('has_follow_up', '');
     $folderId       = $request->get('folder_id', '');
 
+    // Manual (lead statuses you set) or Auto (email responses). The choice is remembered.
+    $mode = in_array($request->get('mode'), ['manual', 'auto'], true) ? $request->get('mode') : session('leads_mode', 'manual');
+    session(['leads_mode' => $mode]);
+    $emailStatus = $mode === 'auto' && array_key_exists((string) $request->get('email_status'), \App\Services\EmailTracking\LeadEmailStatus::STATES)
+        ? $request->get('email_status') : '';
+
     // Determine the account owner (company or user itself)
     $accountOwner = $user->isTeamMember() ? $user->company : $user;
 
@@ -158,6 +164,20 @@ public function index(Request $request)
         // Low Rating: rating exists and is ≤ 3.5
         if ($row->rating !== null && $row->rating <= 3.5) {
             $categoryStats['low_rating']++;
+        }
+    }
+
+    // Auto mode: email response of every lead matching the filters (for the cards and the email filter)
+    $emailStates = [];
+    $emailStats = [];
+    if ($mode === 'auto') {
+        $emailStatusService = app(\App\Services\EmailTracking\LeadEmailStatus::class);
+        $emailStates = $emailStatusService->forLeads($accountOwner->id, (clone $query)->pluck('id'));
+        $emailStats = \App\Services\EmailTracking\LeadEmailStatus::counts($emailStates, $stats['total']);
+        if ($emailStatus === 'not_emailed') {
+            $query->whereNotIn('id', array_keys($emailStates) ?: [0]);
+        } elseif ($emailStatus !== '') {
+            $query->whereIn('id', array_keys(array_filter($emailStates, fn ($r) => $r['state'] === $emailStatus)) ?: [0]);
         }
     }
 
@@ -310,7 +330,8 @@ public function index(Request $request)
         'search', 'countryId', 'stateId', 'cityId',
         'status', 'rating', 'lastReview', 'reviewsCount',
         'hasEmail', 'hasPhone', 'hasWebsite', 'selectedUserId', 'leadCategory', 'hasFollowUp',
-        'folders', 'folderId', 'aiStates'
+        'folders', 'folderId', 'aiStates',
+        'mode', 'emailStatus', 'emailStates', 'emailStats'
     ));
     
 }
