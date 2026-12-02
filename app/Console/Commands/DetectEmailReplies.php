@@ -5,6 +5,7 @@ namespace App\Console\Commands;
 use App\Models\ConnectedEmailAccount;
 use App\Models\EmailReplyRecord;
 use App\Models\OutboundEmail;
+use App\Services\EmailTracking\GmailBounceService;
 use App\Services\EmailTracking\ReplyService;
 use App\Services\Gmail\GmailApi;
 use App\Services\Gmail\GmailException;
@@ -28,7 +29,7 @@ class DetectEmailReplies extends Command
 
     protected $description = 'Find replies to sent emails in connected Gmail inboxes (read-only)';
 
-    public function handle(GmailApi $api, GmailTokenManager $tokens, ReplyService $replies): int
+    public function handle(GmailApi $api, GmailTokenManager $tokens, ReplyService $replies, GmailBounceService $bounces): int
     {
         $accounts = ConnectedEmailAccount::query()
             ->when($this->option('owner'), fn ($q, $id) => $q->where('owner_user_id', (int) $id))
@@ -44,11 +45,13 @@ class DetectEmailReplies extends Command
             ->where('status', OutboundEmail::STATUS_SENT)
             ->where('sent_at', '>=', now()->subDays((int) config('gmail.reply_lookback_days', 30)))
             ->whereNotIn('id', EmailReplyRecord::select('outbound_email_id'))
+            ->whereNull('bounced_at')
             ->orderBy('reply_checked_at')->orderByDesc('id')
             ->limit((int) config('gmail.reply_check_batch', 100))
             ->get();
 
         $found = 0;
+        $bounced = 0;
         foreach ($emails as $email) {
             try {
                 $account = $email->provider === OutboundEmail::PROVIDER_GMAIL
@@ -68,10 +71,24 @@ class DetectEmailReplies extends Command
                     $messages = $api->search($token, 'from:' . $email->to_email . ' after:' . ($sentAt->timestamp - 60), 3);
                 }
 
-                $reply = collect($messages)
+                $later = collect($messages)
                     ->filter(fn ($m) => $m['from'] !== '' && $m['from'] !== $mine && $m['at']->gt($sentAt))
-                    ->sortBy(fn ($m) => $m['at']->timestamp)
-                    ->first();
+                    ->sortBy(fn ($m) => $m['at']->timestamp);
+
+                // Gmail puts a bounce notice (mailer-daemon / postmaster) in the same thread.
+                // It is a failed delivery, never a reply.
+                if ($email->provider === OutboundEmail::PROVIDER_GMAIL) {
+                    $bounce = $later->first(fn ($m) => self::isBounceSender($m['from']));
+                    if ($bounce) {
+                        if ($bounces->recordGmailBounce($email, $bounce['at'])) {
+                            $bounced++;
+                        }
+                        $email->forceFill(['reply_checked_at' => now()])->save();
+                        continue;
+                    }
+                }
+
+                $reply = $later->first(fn ($m) => !self::isBounceSender($m['from']));
 
                 if ($reply && $replies->recordDetected($email, $reply['at'])) {
                     $found++;
@@ -84,8 +101,16 @@ class DetectEmailReplies extends Command
             }
         }
 
-        $this->info("Checked {$emails->count()} email(s), found {$found} new repl(ies).");
+        $this->info("Checked {$emails->count()} email(s), found {$found} new repl(ies) and {$bounced} bounce(s).");
 
         return self::SUCCESS;
+    }
+
+    /** Automatic bounce senders (Gmail: mailer-daemon@googlemail.com; others: postmaster@, mailer-daemon@). */
+    public static function isBounceSender(string $from): bool
+    {
+        $local = strstr($from, '@', true);
+
+        return in_array($local === false ? $from : $local, ['mailer-daemon', 'postmaster'], true);
     }
 }
