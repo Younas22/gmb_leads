@@ -8,10 +8,10 @@
     @include('user.campaigns._nav', ['active' => $campaign->exists ? 'campaigns' : 'new'])
 
     @unless($campaign->exists)
-        {{-- Option 1: a lead folder, every lead gets its own AI-written email --}}
+        {{-- Option 1: a lead folder: each lead's own AI email, or one message for everyone --}}
         <section class="bg-white border border-orange-200 rounded-2xl p-5" data-testid="folder-send-picker">
             <h2 class="text-base font-semibold text-gray-900"><i class="fas fa-folder-open text-orange-500 mr-1"></i> Send to a lead folder</h2>
-            <p class="text-sm text-gray-600 mt-1">Each lead receives <strong>its own AI email</strong> from AI Outreach (not one shared message), one at a time with a pause in between, through Gmail or Resend. You review all emails before anything is sent.</p>
+            <p class="text-sm text-gray-600 mt-1">Send to every lead in a folder, one at a time with a pause in between, through Gmail or Resend. Choose <strong>each lead's own AI email</strong> from AI Outreach (different subject and message per lead), or <strong>one message you write</strong> for everyone (the business name is filled in for each lead). You review everything before anything is sent.</p>
             @if($leadFolders->isEmpty())
                 <p class="text-sm text-gray-500 mt-3">No folders yet. In <a class="text-orange-600 hover:underline" href="{{ route('user.ai-outreach.index') }}">AI Outreach</a>, select analysed leads and use "Add to folder".</p>
             @else
@@ -19,6 +19,9 @@
                     <select name="folder_id" required class="flex-1 px-3 py-2 border border-gray-300 rounded-lg text-sm bg-white" aria-label="Lead folder">
                         <option value="">Choose a folder…</option>
                         @foreach($leadFolders as $lf)<option value="{{ $lf->id }}">{{ $lf->name }} ({{ $lf->leads_count }} leads · {{ $lf->ready_count }} AI emails ready)</option>@endforeach
+                    </select>
+                    <select name="message" class="px-3 py-2 border border-gray-300 rounded-lg text-sm bg-white" aria-label="Message" data-testid="folder-message-mode">
+                        @foreach(\App\Services\Outreach\FolderSendService::MESSAGES as $mk => $ml)<option value="{{ $mk }}">{{ $ml }}</option>@endforeach
                     </select>
                     <button class="px-4 py-2 rounded-lg bg-orange-500 hover:bg-orange-600 text-white text-sm font-semibold">Review emails →</button>
                 </form>
