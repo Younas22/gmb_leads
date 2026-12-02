@@ -70,6 +70,8 @@ class EmailAnalyticsController extends Controller
                 // Resend emails: engagement reported by verified Resend webhooks
                 'events as provider_opens_count' => fn ($q) => $q->where('event_type', EmailTrackingEvent::PROVIDER_OPENED),
                 'events as provider_clicks_count' => fn ($q) => $q->where('event_type', EmailTrackingEvent::PROVIDER_CLICKED),
+                // Gmail emails: opens seen by the open pixel (same rule as the "Opened" card and the email page)
+                'events as pixel_opens_count' => fn ($q) => $q->where('event_type', EmailTrackingEvent::OPENED)->where('classification', EmailTrackingEvent::HUMAN),
             ])
             ->latest('queued_at')->latest('id')
             ->paginate(25)->withQueryString();
