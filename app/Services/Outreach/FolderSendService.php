@@ -35,6 +35,11 @@ class FolderSendService
     public const INTERVALS = [1, 2, 3, 5, 10, 15]; // minutes between two emails
     public const MAX_LEADS = 500;
 
+    /** Message modes: each lead's own AI email, or one message the user wrote for the whole folder. */
+    public const MESSAGE_AI = 'ai';
+    public const MESSAGE_CUSTOM = 'custom';
+    public const MESSAGES = [self::MESSAGE_AI => "Each lead's own AI email", self::MESSAGE_CUSTOM => 'One message for everyone'];
+
     public function __construct(private readonly OutboundEmailService $gmail, private readonly ResendSendService $resend)
     {
     }
@@ -98,8 +103,9 @@ class FolderSendService
      * Every lead of the folder with its own draft and whether it can be sent.
      * @return list<array{lead: \App\Models\SavedLead, draft: ?AiEmailDraft, recipient: string, ready: bool, reason: ?string, needs_approval: bool}>
      */
-    public function plan(User $user, LeadFolder $folder, string $provider): array
+    public function plan(User $user, LeadFolder $folder, string $provider, string $message = self::MESSAGE_AI): array
     {
+        $custom = $message === self::MESSAGE_CUSTOM;
         $owner = $user->getAccountOwner();
         $allowedUserIds = $owner->isCompany() ? array_merge([$owner->id], $owner->teamMembers()->pluck('id')->all()) : [$owner->id];
         $leads = $folder->leads()->whereIn('saved_leads.user_id', $allowedUserIds)->orderBy('saved_leads.id')->limit(self::MAX_LEADS)->get();
@@ -113,6 +119,10 @@ class FolderSendService
             $recipient = EmailSuppression::normalize((string) ($lead->email ?? ''));
             $reason = match (true) {
                 !OutboundEmailService::validRecipient($recipient) => $recipient === '' ? 'No email address' : 'Email address is not valid',
+                // One message for everyone: the AI email is not used, so only address checks apply
+                $custom && EmailSuppression::isSuppressed($owner->id, $recipient) => 'On your do-not-email list',
+                $custom && $provider === 'resend' && !$this->resendAllows($owner, $integration, $recipient) => 'Not an opted-in contact and Resend emails to leads are off',
+                $custom => null,
                 !$draft => 'No AI email yet (analyse this lead in AI Outreach)',
                 $draft->generation_status !== AiEmailDraft::GENERATION_GENERATED => 'AI email could not be written',
                 $draft->review_status === AiEmailDraft::REVIEW_DISCARDED => 'You discarded this email',
@@ -123,8 +133,8 @@ class FolderSendService
                 default => null,
             };
             $rows[] = [
-                'lead' => $lead, 'draft' => $draft, 'recipient' => $recipient, 'ready' => $reason === null, 'reason' => $reason,
-                'needs_approval' => $reason === null && $draft->review_status !== AiEmailDraft::REVIEW_APPROVED,
+                'lead' => $lead, 'draft' => $custom ? null : $draft, 'recipient' => $recipient, 'ready' => $reason === null, 'reason' => $reason,
+                'needs_approval' => !$custom && $reason === null && $draft->review_status !== AiEmailDraft::REVIEW_APPROVED,
             ];
         }
 
@@ -139,12 +149,12 @@ class FolderSendService
     }
 
     /** Approve the ready drafts (the user confirmed them) and schedule one email per interval. */
-    public function start(User $user, LeadFolder $folder, string $provider, ?int $senderId, int $intervalMinutes): LeadFolderSend
+    public function start(User $user, LeadFolder $folder, string $provider, ?int $senderId, int $intervalMinutes, ?array $custom = null): LeadFolderSend
     {
         $owner = $user->getAccountOwner();
-        $rows = $this->plan($user, $folder, $provider);
+        $rows = $this->plan($user, $folder, $provider, $custom ? self::MESSAGE_CUSTOM : self::MESSAGE_AI);
 
-        return DB::transaction(function () use ($user, $owner, $folder, $provider, $senderId, $intervalMinutes, $rows) {
+        return DB::transaction(function () use ($user, $owner, $folder, $provider, $senderId, $intervalMinutes, $rows, $custom) {
             $send = LeadFolderSend::create([
                 'owner_user_id' => $owner->id, 'user_id' => $user->id, 'folder_id' => $folder->id, 'folder_name' => mb_substr($folder->name, 0, 150),
                 'provider' => $provider, 'resend_sender_id' => $provider === 'resend' ? $senderId : null,
@@ -153,6 +163,11 @@ class FolderSendService
 
             $slot = 0;
             foreach ($rows as $row) {
+                // One message for everyone: a separate, already-approved draft per lead (never the
+                // lead's current AI draft), so the normal send pipeline and its checks are reused
+                if ($custom && $row['ready']) {
+                    $row['draft'] = $this->customDraft($user, $owner, $row['lead'], $custom['subject'], $custom['body']);
+                }
                 if ($row['ready'] && $row['needs_approval']) {
                     $row['draft']->forceFill(['review_status' => AiEmailDraft::REVIEW_APPROVED, 'approved_at' => now(), 'approved_by_user_id' => $user->id])->save();
                 }
@@ -169,10 +184,45 @@ class FolderSendService
             }
             EmailAuditLog::record($owner->id, $user->id, 'folder_send_started', null, [
                 'send_id' => $send->id, 'folder_id' => $folder->id, 'provider' => $provider, 'ready' => $slot, 'interval_minutes' => $intervalMinutes,
+                'message' => $custom ? self::MESSAGE_CUSTOM : self::MESSAGE_AI,
             ]);
 
             return $send;
         });
+    }
+
+    /** {{business_name}} / {{business_name|fallback}} → the lead's name. */
+    public static function personalize(string $text, ?string $businessName): string
+    {
+        return (string) preg_replace_callback('/\{\{\s*business_name\s*(?:\|([^}]*))?\}\}/i', function ($m) use ($businessName) {
+            $name = trim((string) $businessName);
+
+            return $name !== '' ? $name : trim($m[1] ?? '');
+        }, $text);
+    }
+
+    private function customDraft(User $user, User $owner, \App\Models\SavedLead $lead, string $subject, string $body): AiEmailDraft
+    {
+        $draft = new AiEmailDraft();
+        $draft->forceFill([
+            'owner_user_id' => $owner->id,
+            'created_by_user_id' => $user->id,
+            'saved_lead_id' => $lead->id,
+            'subject' => mb_substr(self::personalize($subject, $lead->name), 0, 200),
+            'body' => self::personalize($body, $lead->name),
+            'generation_status' => AiEmailDraft::GENERATION_GENERATED,
+            'review_status' => AiEmailDraft::REVIEW_APPROVED,
+            'is_current' => false, // the lead's own AI email stays its current draft
+            'personalization_level' => 'generic',
+            'model' => 'user-written',
+            'prompt_version' => 'folder-custom',
+            'user_edited' => true,
+            'approved_by_user_id' => $user->id,
+            'approved_at' => now(),
+        ])->save();
+        $draft->setRelation('lead', $lead);
+
+        return $draft;
     }
 
     public function cancel(User $user, LeadFolderSend $send): int
