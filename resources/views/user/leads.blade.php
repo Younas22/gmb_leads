@@ -128,7 +128,23 @@
 
     <!-- Page heading + export allowance -->
     <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
-        <h1 class="text-[18px] font-bold text-gray-900 tracking-tight">My Leads</h1>
+        <div class="flex flex-wrap items-center gap-3">
+            <h1 class="text-[18px] font-bold text-gray-900 tracking-tight">My Leads</h1>
+            {{-- Manual: the statuses you set · Auto: email responses (sent, opened, clicked, replied…) --}}
+            <div class="inline-flex rounded-lg border border-slate-200 bg-white p-0.5 text-[12px] font-semibold" role="group" aria-label="Lead status view" data-testid="leads-mode-switch">
+                <a href="{{ route('user.leads', array_merge(request()->except(['mode', 'email_status', 'page']), ['mode' => 'manual'])) }}"
+                   @if(($mode ?? 'manual') === 'manual') aria-current="true" @endif
+                   class="px-3 py-1 rounded-md {{ ($mode ?? 'manual') === 'manual' ? 'bg-orange-500 text-white' : 'text-slate-600 hover:bg-slate-50' }}"
+                   title="Statuses you set yourself (Pending, Contacted, Responded…)"><i class="fas fa-hand-pointer mr-1" aria-hidden="true"></i>Manual</a>
+                <a href="{{ route('user.leads', array_merge(request()->except(['mode', 'status', 'has_follow_up', 'page']), ['mode' => 'auto'])) }}"
+                   @if(($mode ?? 'manual') === 'auto') aria-current="true" @endif
+                   class="px-3 py-1 rounded-md {{ ($mode ?? 'manual') === 'auto' ? 'bg-orange-500 text-white' : 'text-slate-600 hover:bg-slate-50' }}"
+                   title="Email responses, updated automatically from Email Analytics"><i class="fas fa-bolt mr-1" aria-hidden="true"></i>Auto</a>
+            </div>
+            @if(($mode ?? 'manual') === 'auto' && \Illuminate\Support\Facades\Route::has('user.email-analytics.index'))
+                <a href="{{ route('user.email-analytics.index') }}" class="text-[12px] text-orange-600 hover:underline"><i class="fas fa-chart-line mr-1" aria-hidden="true"></i>Email Analytics</a>
+            @endif
+        </div>
         @if($exportLimit !== -1)
             <div class="flex items-center gap-2.5 rounded-lg border border-blue-100 bg-white pl-3 pr-2 py-1">
                 <i class="fas fa-download text-blue-600 text-sm" aria-hidden="true"></i>
@@ -164,6 +180,19 @@
     <!-- A · Lead status overview (each card filters the table, as before) -->
     <div class="grid grid-cols-2 sm:grid-cols-4 xl:grid-cols-8 gap-2 mb-3">
         @php
+        if (($mode ?? 'manual') === 'auto') {
+            // Auto: email responses (same evidence as Email Analytics)
+            $statCards = [[
+                'href' => route('user.leads', array_merge(request()->except(['email_status', 'page']), ['email_status' => ''])),
+                'active' => ($emailStatus ?? '') === '', 'tint' => 'bg-orange-50 text-orange-600', 'icon' => 'fa-bookmark', 'label' => 'Total', 'value' => $stats['total'],
+            ]];
+            foreach (\App\Services\EmailTracking\LeadEmailStatus::STATES as $k => $st) {
+                $statCards[] = [
+                    'href' => route('user.leads', array_merge(request()->except(['email_status', 'page']), ['email_status' => $k])),
+                    'active' => ($emailStatus ?? '') === $k, 'tint' => $st['tint'], 'icon' => $st['icon'], 'label' => $st['label'], 'value' => $emailStats[$k] ?? 0,
+                ];
+            }
+        } else
         $statCards = [
             ['href' => route('user.leads', array_merge(request()->except('status'), ['status' => ''])),              'active' => !request('status') && !request('has_follow_up'), 'tint' => 'bg-orange-50 text-orange-600', 'icon' => 'fa-bookmark',       'label' => 'Total',      'value' => $stats['total']],
             ['href' => route('user.leads', array_merge(request()->except('status'), ['status' => 'not_contacted'])), 'active' => request('status') === 'not_contacted', 'tint' => 'bg-amber-50 text-amber-600',   'icon' => 'fa-clock',          'label' => 'Pending',    'value' => $stats['pending']],
@@ -373,6 +402,7 @@
 
     <!-- Preserve lead_category across search form submissions -->
     <input type="hidden" name="lead_category" value="{{ $leadCategory ?? '' }}">
+    @if(!empty($emailStatus))<input type="hidden" name="email_status" value="{{ $emailStatus }}">@endif
 </form>
 
 <!-- C · Lead types and folders -->
@@ -572,7 +602,7 @@
                             <th class="min-w-[230px]">Contact</th>
                             <th class="w-40">Location</th>
                             <th class="w-36">Rating</th>
-                            <th class="w-36">Status</th>
+                            <th class="{{ ($mode ?? 'manual') === 'auto' ? 'min-w-[200px]' : 'w-36' }}">{{ ($mode ?? 'manual') === 'auto' ? 'Email response' : 'Status' }}</th>
                             <th class="w-24 !text-center">Action</th>
                         </tr>
                     </thead>
@@ -758,6 +788,29 @@
                                 </td>
 
                                 <td class="w-44">
+                                @if(($mode ?? 'manual') === 'auto')
+                                    @php
+                                        $es = $emailStates[$lead->id] ?? null;
+                                        $esKey = $es['state'] ?? 'not_emailed';
+                                        $esDef = \App\Services\EmailTracking\LeadEmailStatus::STATES[$esKey];
+                                    @endphp
+                                    <div class="space-y-1" data-testid="lead-email-status">
+                                        <span class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full border text-[11.5px] font-medium {{ $esDef['badge'] }}">
+                                            <span class="w-1.5 h-1.5 rounded-full {{ $esDef['dot'] }}" aria-hidden="true"></span>
+                                            {{ $esDef['label'] }}
+                                        </span>
+                                        @if($es)
+                                            <a href="{{ route('user.email-analytics.email', $es['last']->id) }}" onclick="event.stopPropagation()" class="block text-[11px] text-slate-700 hover:text-orange-600 hover:underline leading-snug line-clamp-2" title="{{ $es['last']->subject }}">{{ \Illuminate\Support\Str::limit($es['last']->subject, 60) }}</a>
+                                            <div class="text-[11px] text-slate-500 leading-tight">
+                                                {{ $es['last']->provider === \App\Models\OutboundEmail::PROVIDER_RESEND ? 'Resend' : 'Gmail' }}
+                                                · {{ $es['at']?->format('M d, H:i') }}
+                                                @if($es['emails'] > 1) · {{ $es['emails'] }} emails @endif
+                                            </div>
+                                        @else
+                                            <div class="text-[11px] text-slate-400 leading-tight">No email sent yet</div>
+                                        @endif
+                                    </div>
+                                @else
                                     @php
                                         $statusColors = [
                                             'not_contacted' => 'bg-amber-50 text-amber-800 border-amber-200',
@@ -847,6 +900,7 @@
                                             @endif
                                         @endif
                                     </div>
+                                @endif
                                 </td>
 
                                 <td class="w-24">
