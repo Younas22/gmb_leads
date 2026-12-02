@@ -179,10 +179,31 @@ class EmailAnalyticsController extends Controller
 
         $at = fn ($e) => $e?->occurred_at?->format('M j, H:i');
 
+        if ($resend) {
+            $delivered = ['label' => 'Delivered', 'ok' => (bool) $email->delivered_at,
+                'value' => $email->delivered_at ? $email->delivered_at->format('M j, H:i') : ($email->bounced_at ? 'Bounced' : 'Not yet'),
+                'why' => null];
+        } else {
+            $g = $email->gmailDelivery();
+            $delivered = ['label' => 'Delivered', 'ok' => $g['ok'],
+                'value' => match ($g['state']) {
+                    'bounced' => 'Bounced · ' . $g['at']->format('M j, H:i'),
+                    'delivered' => 'Yes · ' . $g['at']->format('M j, H:i'),
+                    'no_bounce' => 'No bounce',
+                    'checking' => 'Checking…',
+                    default => 'Not available (Gmail)',
+                },
+                'why' => match ($g['state']) {
+                    'bounced' => 'Gmail sent back a bounce notice (mailer-daemon), so this address cannot receive email. It was added to your do-not-email list.',
+                    'delivered' => 'Confirmed because the recipient opened or replied to it.',
+                    'no_bounce' => 'Gmail does not confirm delivery, but no bounce came back, so it most likely reached the inbox (or spam).',
+                    'checking' => 'Gmail does not confirm delivery. Your inbox is checked for a bounce every 10 minutes; if none comes back this shows "No bounce".',
+                    default => 'Gmail does not report delivery. Reconnect Gmail with read access to detect bounces.',
+                }];
+        }
+
         return [
-            ['label' => 'Delivered', 'ok' => $resend ? (bool) $email->delivered_at : null,
-                'value' => $resend ? ($email->delivered_at ? $email->delivered_at->format('M j, H:i') : ($email->bounced_at ? 'Bounced' : 'Not yet')) : 'Not available (Gmail)',
-                'why' => $resend ? null : 'Gmail does not report delivery.'],
+            $delivered,
             ['label' => 'Opened', 'ok' => (bool) $opened, 'value' => $opened ? $at($opened) : 'Not seen', 'why' => $openWhy],
             ['label' => 'Clicked', 'ok' => (bool) $clicked, 'value' => $clicked ? $at($clicked) : 'Not seen', 'why' => $clickWhy],
             ['label' => 'Replied', 'ok' => (bool) $reply, 'value' => $reply ? $reply->reply_received_at?->format('M j, H:i') . (in_array($reply->source, ['gmail_inbox', 'resend_inbound'], true) ? ' (detected automatically)' : ' (recorded)') : 'Not seen', 'why' => $replyWhy],
