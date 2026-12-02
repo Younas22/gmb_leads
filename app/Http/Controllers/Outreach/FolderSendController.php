@@ -30,13 +30,15 @@ class FolderSendController extends Controller
             'folder_id' => ['nullable', 'integer'],
             'provider' => ['nullable', Rule::in(array_keys(LeadFolderSend::PROVIDERS))],
             'sender_id' => ['nullable', 'integer'],
+            'message' => ['nullable', Rule::in(array_keys(FolderSendService::MESSAGES))],
         ]);
+        $message = $data['message'] ?? FolderSendService::MESSAGE_AI;
         $providers = $this->providers($request);
         $provider = $data['provider'] ?? array_key_first($providers) ?? 'gmail';
         $senders = ResendSender::where('owner_user_id', $user->getAccountOwner()->id)->with('domain')->get()->filter(fn ($s) => $s->canSend())->values();
         $senderId = (int) ($data['sender_id'] ?? $senders->first()?->id);
         $folder = !empty($data['folder_id']) ? $this->service->folder($user, (int) $data['folder_id']) : null;
-        $rows = $folder ? $this->service->plan($user, $folder, $provider) : [];
+        $rows = $folder ? $this->service->plan($user, $folder, $provider, $message) : [];
 
         return view('user.campaigns.folder-send', [
             'folders' => $this->service->folders($user),
@@ -48,6 +50,8 @@ class FolderSendController extends Controller
             'senderId' => $senderId,
             'problems' => $folder ? $this->service->providerProblems($user, $provider, $senderId) : [],
             'intervals' => FolderSendService::INTERVALS,
+            'message' => $message,
+            'messages' => FolderSendService::MESSAGES,
             'leadOutreach' => (bool) ResendIntegration::forOwner($user->getAccountOwner())?->allowsLeadOutreach(),
         ]);
     }
@@ -62,23 +66,30 @@ class FolderSendController extends Controller
             'sender_id' => ['nullable', 'integer'],
             'interval' => ['required', 'integer', Rule::in(FolderSendService::INTERVALS)],
             'expected_ready' => ['required', 'integer', 'min:1'],
+            'message' => ['nullable', Rule::in(array_keys(FolderSendService::MESSAGES))],
+            'subject' => ['nullable', 'required_if:message,' . FolderSendService::MESSAGE_CUSTOM, 'string', 'max:200'],
+            'body' => ['nullable', 'required_if:message,' . FolderSendService::MESSAGE_CUSTOM, 'string', 'max:10000'],
             'confirm' => ['accepted'],
         ], [
+            'subject.required_if' => 'Write a subject for your message.',
+            'body.required_if' => 'Write the message you want to send to everyone.',
             'confirm.accepted' => 'Confirm that you reviewed these emails and want them approved and sent.',
             'provider.in' => 'This sending method is not available for your account.',
         ]);
+        $message = $data['message'] ?? FolderSendService::MESSAGE_AI;
+        $custom = $message === FolderSendService::MESSAGE_CUSTOM ? ['subject' => trim($data['subject']), 'body' => trim($data['body'])] : null;
         $folder = $this->service->folder($user, (int) $data['folder_id']);
-        $back = redirect()->route('user.folder-sends.create', ['folder_id' => $folder->id, 'provider' => $data['provider'], 'sender_id' => $data['sender_id'] ?? null]);
+        $back = redirect()->route('user.folder-sends.create', ['folder_id' => $folder->id, 'provider' => $data['provider'], 'sender_id' => $data['sender_id'] ?? null, 'message' => $message]);
 
         if ($problems = $this->service->providerProblems($user, $data['provider'], $data['sender_id'] ?? null)) {
-            return $back->withErrors(['provider' => implode(' ', $problems)]);
+            return $back->withErrors(['provider' => implode(' ', $problems)])->withInput();
         }
-        $ready = count(array_filter($this->service->plan($user, $folder, $data['provider']), fn ($r) => $r['ready']));
+        $ready = count(array_filter($this->service->plan($user, $folder, $data['provider'], $message), fn ($r) => $r['ready']));
         if ($ready !== (int) $data['expected_ready']) {
-            return $back->withErrors(['folder_id' => "The folder changed since you reviewed it ({$data['expected_ready']} → {$ready} ready). Please review again."]);
+            return $back->withErrors(['folder_id' => "The folder changed since you reviewed it ({$data['expected_ready']} → {$ready} ready). Please review again."])->withInput();
         }
 
-        $send = $this->service->start($user, $folder, $data['provider'], isset($data['sender_id']) ? (int) $data['sender_id'] : null, (int) $data['interval']);
+        $send = $this->service->start($user, $folder, $data['provider'], isset($data['sender_id']) ? (int) $data['sender_id'] : null, (int) $data['interval'], $custom);
 
         return redirect()->route('user.folder-sends.show', $send->id)
             ->with('success', "{$ready} email(s) approved and scheduled: one every {$data['interval']} minute(s) through " . LeadFolderSend::PROVIDERS[$data['provider']] . '.');
