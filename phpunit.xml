@@ -19,6 +19,8 @@
     </source>
     <php>
         <env name="APP_ENV" value="testing"/>
+        <!-- Paid add-ons off by default: older tests describe plans without them; AddonsTest turns them on -->
+        <env name="ADDONS_ENABLED" value="false"/>
         <!-- Fixed, so tests behave the same whichever .env profile (local DB / live DB) is active -->
         <env name="APP_URL" value="http://localhost" force="true"/>
         <env name="APP_MAINTENANCE_DRIVER" value="file"/>
