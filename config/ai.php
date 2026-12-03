@@ -115,6 +115,8 @@ return [
         'ai_email_drafts_monthly' => 0,
         // AI Offer Builder generations per month (browsing and drafts are free)
         'ai_offers_monthly' => 0,
+        // AI reads an uploaded business document into the AI Sales Profile (the downloaded template needs no AI)
+        'ai_profile_imports_monthly' => 5,
         // Phase 3: individual Gmail sending
         // OFF unless a package explicitly sets gmail_sending_enabled = 1/true (Phase 3.1)
         'gmail_sending_enabled' => false,
@@ -138,6 +140,7 @@ return [
         'website_audit' => 'ai_audits_monthly',
         'email_draft' => 'ai_email_drafts_monthly',
         'offer_builder' => 'ai_offers_monthly',
+        'profile_import' => 'ai_profile_imports_monthly',
     ],
 
     /*
