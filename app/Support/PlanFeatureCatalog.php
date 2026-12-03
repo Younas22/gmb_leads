@@ -73,6 +73,13 @@ final class PlanFeatureCatalog
         if ($row?->is_locked) {
             return null; // locked by the admin: not included
         }
+        // A limit of an add-on group the package does not include (its main switch is off or
+        // locked) is not part of the package, whatever value is stored for it
+        $addon = AddonCatalog::addonForFeature($key);
+        $gate = $addon ? (self::GROUP_GATE[config("addons.items.{$addon}.group")] ?? null) : null;
+        if ($gate && $gate !== $key && self::legacyValue($package, $gate) === null) {
+            return null;
+        }
         $raw = $row ? $row->feature_value : (array_key_exists($key, (array) config('ai.feature_defaults')) ? config("ai.feature_defaults.{$key}") : null);
         $unlimited = ($row?->is_unlimited) || (is_string($raw) && strtolower($raw) === 'unlimited') || $raw === -1 || $raw === '-1';
         $type = self::FEATURES[$key][2] ?? 'bool';
@@ -152,6 +159,11 @@ final class PlanFeatureCatalog
     /** Whether the admin locked this feature in the package (shown as "Coming soon" on pricing). */
     public static function isLocked(Package $package, string $key): bool
     {
+        // Sold as a paid add-on: on the free plan it is simply not included (✗), not "coming soon"
+        if (AddonCatalog::addonForFeature($key) && !AddonCatalog::availableFor($package)) {
+            return false;
+        }
+
         return (bool) $package->features->firstWhere('feature_key', $key)?->is_locked;
     }
 
