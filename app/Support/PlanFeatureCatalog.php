@@ -48,6 +48,7 @@ final class PlanFeatureCatalog
         'resend_connection_enabled' => ['Resend Integration', 'Connect your own Resend account and domain', 'bool', '', 'resend'],
         'resend_single_sending_enabled' => ['Send via Resend', 'One-to-one emails through your Resend domain', 'bool', '', 'resend'],
         'resend_campaigns_enabled' => ['Email Campaigns', 'Campaigns to your opted-in contacts and lead folders', 'bool', '', 'resend'],
+        'resend_emails_daily' => ['Business Emails per Day', 'One-to-one emails sent from your business email (Resend)', 'value', '/day', 'resend'],
         'resend_emails_monthly' => ['Resend Emails per Month', 'Emails sent through your Resend account', 'value', '/month', 'resend'],
         'resend_contacts_limit' => ['Opted-in Contacts', 'Contacts you can keep for campaigns', 'value', '', 'resend'],
         'resend_campaigns_monthly' => ['Campaigns per Month', 'Campaigns you can send each month', 'value', '/month', 'resend'],
@@ -151,11 +152,6 @@ final class PlanFeatureCatalog
     /** Whether the admin locked this feature in the package (shown as "Coming soon" on pricing). */
     public static function isLocked(Package $package, string $key): bool
     {
-        // Sold as a paid add-on: on the free plan it is simply not included (✗), not "coming soon"
-        if (AddonCatalog::addonForFeature($key) && !AddonCatalog::availableFor($package)) {
-            return false;
-        }
-
         return (bool) $package->features->firstWhere('feature_key', $key)?->is_locked;
     }
 
