@@ -10,6 +10,9 @@ use App\Models\Payment;
 use App\Models\PaymentMethod;
 use App\Models\UserExtensionDevice;
 use App\Services\CurrencyHelper;
+use App\Models\SubscriptionAddon;
+use App\Support\AddonCatalog;
+use Illuminate\Support\Facades\DB;
 
 class SubscriptionController extends Controller
 {
@@ -316,37 +319,138 @@ class SubscriptionController extends Controller
             'package_id'        => 'required|exists:packages,id',
             'payment_method_id' => 'required|exists:payment_methods,id',
             'screenshot'        => 'required|file|image|mimes:jpg,jpeg,png,gif,webp|extensions:jpg,jpeg,png,gif,webp|max:5120',
+            'addons'            => 'nullable|array|max:10',
+            'addons.*'          => 'string|max:32',
         ]);
         $package = Package::find($request->package_id);
+
+        // Paid add-ons chosen on the pricing card (only on paid packages). Prices come from the
+        // server, never from the form: monthly price, x 12 on a yearly plan.
+        $addons = AddonCatalog::availableFor($package) ? AddonCatalog::clean($request->input('addons')) : [];
+        $addonPrices = [];
+        foreach ($addons as $key) {
+            $addonPrices[$key] = AddonCatalog::price($key, $package);
+        }
+        $total = round((float) $package->price + array_sum($addonPrices), 2);
 
         // Payment proofs are private: stored outside the web root (storage/app/private/payments)
         // and only viewable by admins through admin.payments.screenshot.
         $screenshotPath = \App\Support\SecureUpload::storePrivate($request->file('screenshot'), 'payments');
 
-        // Pending subscription banao
-        $subscription = Subscription::create([
-            'package_id'        => $package->id,
-            'user_id'           => $user->id,
-            'payment_method_id' => $request->payment_method_id,
-            'amount_paid'       => $package->price,
-            'start_date'        => now(),
-            'status'            => 'pending',
-        ]);
+        DB::transaction(function () use ($package, $user, $request, $screenshotPath, $addonPrices, $total) {
+            // Pending subscription banao
+            $subscription = Subscription::create([
+                'package_id'        => $package->id,
+                'user_id'           => $user->id,
+                'payment_method_id' => $request->payment_method_id,
+                'amount_paid'       => $total,
+                'start_date'        => now(),
+                'status'            => 'pending',
+            ]);
 
-        // Pending payment record banao
-        Payment::create([
-            'subscription_id'   => $subscription->id,
-            'user_id'           => $user->id,
-            'payment_method_id' => $request->payment_method_id,
-            'amount'            => $package->price,
-            'currency'          => $package->currency ?? 'PKR',
-            'status'            => 'pending',
-            'screenshot'        => $screenshotPath,
-        ]);
+            // Pending payment record banao
+            $payment = Payment::create([
+                'subscription_id'   => $subscription->id,
+                'user_id'           => $user->id,
+                'payment_method_id' => $request->payment_method_id,
+                'amount'            => $total,
+                'currency'          => $package->currency ?? 'PKR',
+                'status'            => 'pending',
+                'screenshot'        => $screenshotPath,
+                'metadata'          => $addonPrices ? ['type' => 'plan', 'plan_price' => (float) $package->price, 'addons' => $addonPrices] : null,
+            ]);
+
+            // Add-ons wait with the plan; they turn on when the admin activates it
+            foreach ($addonPrices as $key => $price) {
+                SubscriptionAddon::create([
+                    'subscription_id' => $subscription->id,
+                    'user_id'         => $user->id,
+                    'payment_id'      => $payment->id,
+                    'addon_key'       => $key,
+                    'amount'          => $price,
+                    'status'          => 'pending',
+                    'with_plan'       => true,
+                ]);
+            }
+        });
 
         // NOTE: Invoice email will be sent when admin approves the payment
         // Not sending invoice email here because payment is still pending
 
         return redirect()->back()->with('payment_success', true);
+    }
+
+    /**
+     * Buy paid add-ons for the plan the user already has (payment screenshot, admin approves).
+     * The add-on lasts until that plan ends. A yearly plan pays the monthly price x 12.
+     */
+    public function submitAddonPayment(Request $request)
+    {
+        $user = Auth::user();
+
+        if ($user->isTeamMember()) {
+            return redirect()->route('user.dashboard')->with('error', 'Team members cannot manage subscriptions. Please contact your company administrator.');
+        }
+
+        $request->validate([
+            'addons'            => 'required|array|min:1|max:10',
+            'addons.*'          => 'string|max:32',
+            'payment_method_id' => 'required|exists:payment_methods,id',
+            'screenshot'        => 'required|file|image|mimes:jpg,jpeg,png,gif,webp|extensions:jpg,jpeg,png,gif,webp|max:5120',
+        ]);
+
+        $subscription = $user->subscriptions()
+            ->where('status', 'active')
+            ->where(fn ($q) => $q->whereNull('end_date')->orWhere('end_date', '>=', now()))
+            ->with('package')
+            ->orderByDesc('created_at')
+            ->first();
+
+        if (!$subscription || !AddonCatalog::availableFor($subscription->package)) {
+            return redirect()->route('user.subscription')->with('error', 'Add-ons can be added to an active paid plan. Please choose a plan first.');
+        }
+
+        // Skip add-ons the plan already has or that are waiting for approval
+        $have = array_keys(AddonCatalog::statuses($subscription));
+        $addons = array_values(array_diff(AddonCatalog::clean($request->input('addons')), $have));
+        if (!$addons) {
+            return redirect()->route('user.subscription')->with('error', 'You already have these add-ons (or they are waiting for approval).');
+        }
+
+        $prices = [];
+        foreach ($addons as $key) {
+            $prices[$key] = AddonCatalog::price($key, $subscription->package);
+        }
+        $total = round(array_sum($prices), 2);
+
+        $screenshotPath = \App\Support\SecureUpload::storePrivate($request->file('screenshot'), 'payments');
+
+        DB::transaction(function () use ($subscription, $user, $request, $screenshotPath, $prices, $total) {
+            $payment = Payment::create([
+                'subscription_id'   => $subscription->id,
+                'user_id'           => $user->id,
+                'payment_method_id' => $request->payment_method_id,
+                'amount'            => $total,
+                'currency'          => $subscription->package->currency ?? 'PKR',
+                'status'            => 'pending',
+                'screenshot'        => $screenshotPath,
+                'notes'             => 'Add-on: ' . implode(', ', array_map([AddonCatalog::class, 'name'], array_keys($prices))),
+                'metadata'          => ['type' => 'addon', 'addons' => $prices],
+            ]);
+
+            foreach ($prices as $key => $price) {
+                SubscriptionAddon::create([
+                    'subscription_id' => $subscription->id,
+                    'user_id'         => $user->id,
+                    'payment_id'      => $payment->id,
+                    'addon_key'       => $key,
+                    'amount'          => $price,
+                    'status'          => 'pending',
+                    'with_plan'       => false,
+                ]);
+            }
+        });
+
+        return redirect()->route('user.subscription')->with('payment_success', true);
     }
 }
