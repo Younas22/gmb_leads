@@ -151,6 +151,11 @@ final class PlanFeatureCatalog
     /** Whether the admin locked this feature in the package (shown as "Coming soon" on pricing). */
     public static function isLocked(Package $package, string $key): bool
     {
+        // Sold as a paid add-on: on the free plan it is simply not included (✗), not "coming soon"
+        if (AddonCatalog::addonForFeature($key) && !AddonCatalog::availableFor($package)) {
+            return false;
+        }
+
         return (bool) $package->features->firstWhere('feature_key', $key)?->is_locked;
     }
 
