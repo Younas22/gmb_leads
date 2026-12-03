@@ -49,6 +49,34 @@ class GmailOAuthTest extends GmailTestCase
         $this->assertSame([], $this->google, 'Connecting must not call Google server-side');
     }
 
+    public function test_connect_lets_the_user_pick_any_gmail_not_only_the_previous_one(): void
+    {
+        $user = $this->sender();
+        $this->connect($user, ['email' => 'old-mailbox@gmail.com', 'status' => ConnectedEmailAccount::STATUS_DISCONNECTED]);
+
+        [, , $location] = $this->startConnect($user);
+        parse_str(parse_url($location, PHP_URL_QUERY), $q);
+
+        $this->assertArrayNotHasKey('login_hint', $q);
+        $this->assertStringContainsString('select_account', $q['prompt']);
+        $this->assertStringNotContainsString('old-mailbox', $location);
+    }
+
+    public function test_connected_user_can_switch_to_a_different_gmail(): void
+    {
+        $user = $this->sender();
+        $this->connect($user);
+        $this->actingAs($user)->get('/user/email-sending')->assertOk()->assertSee('Use a different Gmail');
+
+        [$state] = $this->startConnect($user);
+        $this->respond(self::TOKEN_URL, $this->tokenResponse([], ['email' => 'second.inbox@gmail.com', 'sub' => 'google-sub-999']));
+        $this->get("/user/email-sending/google/callback?state={$state}&code=auth-code-2")->assertSessionHas('success');
+
+        $account = ConnectedEmailAccount::where('user_id', $user->id)->sole();
+        $this->assertSame('second.inbox@gmail.com', $account->email);
+        $this->assertSame('google-sub-999', $account->google_sub);
+    }
+
     public function test_successful_callback_stores_encrypted_tokens_and_shows_address(): void
     {
         $user = $this->sender();
