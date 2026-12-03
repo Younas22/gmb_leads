@@ -1,19 +1,9 @@
 @php
     // ── Homepage data ──
-    // Real, approved customer reviews only, e.g.
-    // ['stars' => 5, 'text' => '...', 'name' => 'Full Name', 'role' => 'Agency Owner', 'avatar' => 'public/assets/images/reviews/name.jpg']
-    $homeReviews = [];
-    // No real reviews yet: show the example reviews everywhere, always labelled as examples (never as real customers).
+    // Reviews = user feedback marked "resolved" in Admin > Feedback (built in HomeController).
+    // The section and nav link only appear when at least one resolved feedback exists.
+    $homeReviews = $feedbackReviews ?? [];
     $reviewsAreSamples = false;
-    if (empty($homeReviews)) {
-        $homeReviews = require resource_path('data/home-sample-reviews.php');
-        $reviewsAreSamples = true;
-    }
-    // Reviews temporarily hidden on the homepage (nav link + section). Set to true to show them again.
-    $showHomeReviews = false;
-    if (!$showHomeReviews) {
-        $homeReviews = [];
-    }
     // FAQ: one list for the accordion and the FAQPage structured data
     // AI locked by the admin in every package: present it as "coming soon" everywhere on this page
     $aiSoon = \App\Support\PlanFeatureCatalog::aiComingSoon();
