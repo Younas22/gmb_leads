@@ -9,7 +9,7 @@ use Illuminate\Support\Facades\Schema;
 
 /**
  * Resolves the feature row that applies to a subscription: the subscription owner's
- * override (admin "Custom features") first, else the package's own row.
+ * override (admin "Custom features") first, then an active paid add-on, else the package's own row.
  * Works before the migration has run (no locks, no overrides yet).
  * Registered as a scoped singleton, so overrides are read once per request.
  */
@@ -69,7 +69,22 @@ class FeatureOverrides
             return $override;
         }
 
-        return $subscription->package?->features->firstWhere('feature_key', $key);
+        // An active paid add-on (config/addons.php) switches its features on
+        $addonRow = \App\Support\AddonCatalog::featureRow($subscription, $key);
+        if ($addonRow) {
+            return $addonRow;
+        }
+
+        $row = $subscription->package?->features->firstWhere('feature_key', $key);
+
+        // A feature the package locks but an add-on sells: point the user to that add-on
+        if ($row && !empty($row->is_locked) && \App\Support\AddonCatalog::availableFor($subscription->package)
+            && ($addon = \App\Support\AddonCatalog::addonForFeature($key))) {
+            $row = clone $row;
+            $row->lock_message = \App\Support\AddonCatalog::lockMessage($addon, $subscription->package);
+        }
+
+        return $row;
     }
 
     /** The message to show for a locked row, or null when it is not locked. */
