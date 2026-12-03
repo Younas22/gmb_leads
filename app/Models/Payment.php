@@ -20,6 +20,21 @@ class Payment extends Model
         'paid_at',
     ];
 
+    protected static function booted(): void
+    {
+        // Paid add-ons follow their payment: approved -> on, failed/refunded -> cancelled
+        static::saved(function (Payment $payment) {
+            if (!\App\Support\AddonCatalog::installed() || !($payment->wasRecentlyCreated || $payment->wasChanged('status'))) {
+                return;
+            }
+            if ($payment->status === 'completed') {
+                \App\Models\SubscriptionAddon::activateForPayment($payment);
+            } elseif (in_array($payment->status, ['failed', 'refunded'], true)) {
+                \App\Models\SubscriptionAddon::cancelForPayment($payment);
+            }
+        });
+    }
+
     protected $casts = [
         'amount' => 'decimal:2',
         'metadata' => 'array',
