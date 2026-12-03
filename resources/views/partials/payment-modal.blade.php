@@ -19,6 +19,7 @@
                     <div>
                         <p class="text-xs text-gray-500 uppercase tracking-wide">Package</p>
                         <p class="text-base font-bold text-gray-900" id="modalPackageName">-</p>
+                        <p class="text-xs text-orange-600 font-medium hidden" id="modalAddons"></p>
                     </div>
                     <div class="text-right">
                         <p class="text-xs text-gray-500">Amount</p>
@@ -93,9 +94,11 @@
                     </div>
 
                     <!-- Upload Form -->
-                    <form id="paymentForm" method="POST" action="{{ route('user.payment.submit') }}" enctype="multipart/form-data">
+                    <form id="paymentForm" method="POST" action="{{ route('user.payment.submit') }}" enctype="multipart/form-data"
+                          data-plan-action="{{ route('user.payment.submit') }}" data-addon-action="{{ route('user.addons.submit') }}">
                         @csrf
                         <input type="hidden" name="package_id" id="formPackageId">
+                        <div id="formAddons"></div>
                         <input type="hidden" name="payment_method_id" id="formPaymentMethodId">
 
                         <label class="block">
@@ -155,11 +158,59 @@
         openPaymentModal(btn.dataset.packageId, btn.dataset.packageName, btn.dataset.packagePrice);
     };
 
+    // Add-on names for the modal summary (config/addons.php)
+    var addonNames = @json(collect(\App\Support\AddonCatalog::all())->map(fn ($a) => $a['name']));
+
+    // The plan button that was clicked last: its data-addons holds the add-ons chosen on that card
+    var lastPlanButton = null;
+    document.addEventListener('click', function (e) {
+        var b = e.target.closest && e.target.closest('button[data-package-id]');
+        if (b) lastPlanButton = b;
+    }, true);
+
+    function setAddons(keys) {
+        var box = document.getElementById('formAddons');
+        box.innerHTML = '';
+        keys.forEach(function (k) {
+            var i = document.createElement('input');
+            i.type = 'hidden'; i.name = 'addons[]'; i.value = k;
+            box.appendChild(i);
+        });
+        var label = document.getElementById('modalAddons');
+        label.textContent = keys.length ? '+ ' + keys.map(function (k) { return addonNames[k] || k; }).join(', ') : '';
+        label.classList.toggle('hidden', keys.length === 0);
+    }
+
+    function showModal(packageName, price) {
+        currentPackagePrice = price;
+        document.getElementById('modalPackageName').textContent  = packageName;
+        document.getElementById('modalPackagePrice').textContent = currencySymbol + ' ' + Number(currentPackagePrice).toLocaleString(undefined, {maximumFractionDigits: 2});
+        document.getElementById('step1').classList.remove('hidden');
+        document.getElementById('step2').classList.add('hidden');
+        document.getElementById('paymentModal').classList.remove('hidden');
+        resetScreenshotUpload();
+    }
+
+    // Buy add-ons for the plan the user already has (subscription page)
+    window.openAddonPayment = function(addonKeys, label, price) {
+        var form = document.getElementById('paymentForm');
+        form.action = form.dataset.addonAction;
+        document.getElementById('formPackageId').value = '';
+        setAddons(addonKeys);
+        document.getElementById('modalAddons').classList.add('hidden');
+        showModal(label, price);
+    };
+
     // Open modal function (for both pages)
     window.openPaymentModal = function(packageId, packageName, packagePrice) {
+        var form = document.getElementById('paymentForm');
+        form.action = form.dataset.planAction;
+        var keys = (lastPlanButton && String(lastPlanButton.dataset.packageId) === String(packageId) && lastPlanButton.dataset.addons)
+            ? lastPlanButton.dataset.addons.split(',').filter(Boolean) : [];
+        setAddons(keys);
         currentPackagePrice = packagePrice;
         document.getElementById('modalPackageName').textContent  = packageName;
-        document.getElementById('modalPackagePrice').textContent = currencySymbol + ' ' + Number(currentPackagePrice).toLocaleString();
+        document.getElementById('modalPackagePrice').textContent = currencySymbol + ' ' + Number(currentPackagePrice).toLocaleString(undefined, {maximumFractionDigits: 2});
         document.getElementById('formPackageId').value           = packageId;
 
         document.getElementById('step1').classList.remove('hidden');
