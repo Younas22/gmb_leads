@@ -38,6 +38,10 @@
                         <button class="ui-btn-danger ui-sm"><i class="fas fa-unlink"></i> Disconnect & revoke access</button>
                     </form>
                 </div>
+                <form method="POST" action="{{ route('user.email-sending.connect') }}" class="mt-2.5" onsubmit="return confirm('Connect a different Gmail? Emails still waiting to be sent from {{ $account->email }} will be cancelled.');">
+                    @csrf
+                    <button class="ui-btn-light ui-sm" data-testid="gmail-switch"><i class="fas fa-right-left"></i> Use a different Gmail</button>
+                </form>
                 <p class="text-[11.5px] text-slate-500 mt-2"><i class="fas fa-shield-halved text-green-600 mr-1"></i>Permission: send email only. CustomerNearMe cannot read your inbox.</p>
             @else
                 @if($account && $account->status === 'needs_reconnect')
@@ -53,7 +57,8 @@
                         <i class="fab fa-google"></i> {{ $account && $account->status === 'needs_reconnect' ? 'Reconnect Gmail' : 'Connect Gmail' }}
                     </button>
                 </form>
-                <p class="text-[11.5px] text-slate-500 mt-2">We only ask for permission to <strong>send</strong> email. You can revoke it at any time.</p>
+                <p class="text-[11.5px] text-slate-500 mt-2">Google will show the Gmail accounts you are signed in to. Pick one, or choose <strong>"Use another account"</strong> to add any other Gmail.</p>
+                <p class="text-[11.5px] text-slate-500 mt-1">We only ask for permission to <strong>send</strong> email. You can revoke it at any time.</p>
             @endif
 
             <div class="mt-3 pt-3 border-t border-slate-100">
