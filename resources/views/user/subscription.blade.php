@@ -170,6 +170,51 @@
                     </div>
                 </div>
 
+                @if($currentPlan && $currentPlan['is_active'] && \App\Support\AddonCatalog::availableFor($currentPlan['package']))
+                    @php
+                        $myAddonStatus = \App\Support\AddonCatalog::statuses($currentPlan['subscription']);
+                        $myYearly = \App\Support\AddonCatalog::months($currentPlan['package']) === 12;
+                        $myFmt = function ($v) { $v = (float) $v; return number_format($v, floor($v) == $v ? 0 : 2); };
+                    @endphp
+                    <!-- Paid add-ons for the current plan -->
+                    <div class="px-4 py-3 border-b border-slate-100" id="plan-addons">
+                        <div class="flex items-center justify-between gap-2 mb-2">
+                            <p class="text-[13px] font-semibold text-gray-900"><i class="fas fa-puzzle-piece text-orange-500 mr-1.5"></i>Add-ons</p>
+                            <p class="text-[11.5px] text-gray-400">Monthly limits reset every month{{ $currentPlan['end_date'] ? ' · active until ' . $currentPlan['end_date']->format('M d, Y') : '' }}</p>
+                        </div>
+                        <div class="grid sm:grid-cols-3 gap-2.5">
+                            @foreach(\App\Support\AddonCatalog::all() as $adKey => $adon)
+                                @php
+                                    $adStatus = $myAddonStatus[$adKey] ?? null;
+                                    $adMonthly = \App\Services\CurrencyHelper::convert(\App\Support\AddonCatalog::monthlyPrice($adKey), $currency);
+                                    $adCharge = \App\Services\CurrencyHelper::convert(\App\Support\AddonCatalog::price($adKey, $currentPlan['package']), $currency);
+                                @endphp
+                                <div class="rounded-xl border p-3 flex flex-col {{ $adStatus === 'active' ? 'border-green-300 bg-green-50/40' : 'border-slate-200' }}" data-testid="addon-{{ $adKey }}">
+                                    <div class="flex items-start justify-between gap-2">
+                                        <span class="text-[13px] font-semibold text-gray-900">{{ $adon['name'] }}</span>
+                                        <span class="text-[12px] font-bold text-orange-500 whitespace-nowrap">+{{ $currency['symbol'] }}{{ $myFmt($adMonthly) }}<span class="font-medium text-gray-500">/month</span></span>
+                                    </div>
+                                    <ul class="mt-1.5 mb-3 space-y-0.5 text-[11.5px] text-gray-500 flex-1">
+                                        @foreach($adon['lines'] ?? [] as [$adLine, $adVal])
+                                            <li><i class="fas fa-check text-[9px] text-orange-400 mr-1"></i>{{ $adLine }}@if($adVal): <strong class="text-gray-700">{{ $adVal }}</strong>@endif</li>
+                                        @endforeach
+                                    </ul>
+                                    @if($adStatus === 'active')
+                                        <span class="inline-flex items-center justify-center gap-1 py-1.5 rounded-lg bg-green-100 text-green-700 text-[12px] font-semibold"><i class="fas fa-circle-check"></i> Active</span>
+                                    @elseif($adStatus === 'pending')
+                                        <span class="inline-flex items-center justify-center gap-1 py-1.5 rounded-lg bg-yellow-100 text-yellow-700 text-[12px] font-semibold"><i class="fas fa-clock"></i> Waiting for approval</span>
+                                    @else
+                                        <button type="button" class="ui-btn ui-sm w-full justify-center"
+                                                onclick="openAddonPayment([@js($adKey)], @js($adon['name'] . ' add-on'), {{ $adCharge }})">
+                                            <i class="fas fa-plus mr-1 text-xs"></i>Add for {{ $currency['symbol'] }}{{ $myFmt($adCharge) }}{{ $myYearly ? '/year' : '/month' }}
+                                        </button>
+                                    @endif
+                                </div>
+                            @endforeach
+                        </div>
+                    </div>
+                @endif
+
                 @if($currentPlan)
                 <!-- Feature Stats -->
                 <div class="grid grid-cols-2 lg:grid-cols-4 divide-x divide-y sm:divide-y-0 divide-gray-100">
@@ -602,7 +647,12 @@
                                                 $val = \App\Support\PlanFeatureCatalog::legacyValue($package, $featureKey);
                                             @endphp
                                             <td class="text-center py-2 px-3">
-                                                @if(\App\Support\PlanFeatureCatalog::isLocked($package, $featureKey))
+                                                @if($adCell = \App\Support\PlanFeatureCatalog::addonCell($package, $featureKey))
+                                                    <span class="inline-flex flex-col items-center gap-0.5" title="{{ \App\Support\AddonCatalog::name($adCell['addon']) }} add-on">
+                                                        @if($adCell['value'] !== 'true')<span class="text-xs font-semibold text-gray-800">{{ $adCell['value'] === 'unlimited' ? 'Unlimited' : number_format((int) $adCell['value']) . $adCell['suffix'] }}</span>@endif
+                                                        <span class="px-2 py-0.5 rounded-full bg-orange-50 border border-orange-200 text-orange-700 text-[10.5px] font-semibold whitespace-nowrap">+ Add-on</span>
+                                                    </span>
+                                                @elseif(\App\Support\PlanFeatureCatalog::isLocked($package, $featureKey))
                                                     <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-orange-50 border border-orange-200 text-orange-700 text-[11px] font-semibold whitespace-nowrap" title="Coming soon"><i class="far fa-clock text-[9px]" aria-hidden="true"></i>Soon</span>
                                                 @elseif($meta['type'] === 'bool')
                                                     @if($val === 'true')
