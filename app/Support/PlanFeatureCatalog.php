@@ -37,6 +37,7 @@ final class PlanFeatureCatalog
         'ai_audits_monthly' => ['AI Website Analyses', 'AI checks each lead\'s website and matches your offer', 'value', '/month', 'ai'],
         'ai_email_drafts_monthly' => ['AI Email Drafts', 'Personalised outreach emails written by AI', 'value', '/month', 'ai'],
         'ai_offers_monthly' => ['AI Offer Builder', 'Complete marketing offers from 16 proven strategies', 'value', '/month', 'ai'],
+        'ai_profile_imports_monthly' => ['AI Profile Import', 'Upload any business document and AI fills in your profile', 'value', '/month', 'ai'],
 
         'gmail_sending_enabled' => ['Send from Gmail', 'Send approved emails from your own Gmail account', 'bool', '', 'email'],
         'email_sends_daily' => ['Gmail Emails per Day', 'One-to-one emails sent from your Gmail', 'value', '/day', 'email'],
@@ -121,7 +122,7 @@ final class PlanFeatureCatalog
     }
 
     /** The AI features (the "AI outreach" group). */
-    public const AI_KEYS = ['ai_sales_profile_enabled', 'ai_audits_monthly', 'ai_email_drafts_monthly', 'ai_offers_monthly'];
+    public const AI_KEYS = ['ai_sales_profile_enabled', 'ai_audits_monthly', 'ai_email_drafts_monthly', 'ai_offers_monthly', 'ai_profile_imports_monthly'];
 
     /** Whether the admin locked this feature in the package (shown as "Coming soon" on pricing). */
     public static function isLocked(Package $package, string $key): bool
