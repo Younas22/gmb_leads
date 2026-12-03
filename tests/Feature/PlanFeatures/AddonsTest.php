@@ -201,8 +201,11 @@ class AddonsTest extends SecurityTestCase
 
     public function test_pricing_cards_offer_the_add_ons_on_paid_plans_only(): void
     {
-        $this->paidPackage('monthly', 8);
+        $starter = $this->paidPackage('monthly', 8);
         $this->paidPackage('yearly', 80);
+        // As on the live site: a limit stored as unlimited, while its group is locked
+        PackageFeature::forceCreate(['package_id' => $starter->id, 'feature_key' => 'resend_emails_daily', 'feature_value' => 'unlimited', 'is_unlimited' => true]);
+        PackageFeature::forceCreate(['package_id' => $starter->id, 'feature_key' => 'resend_connection_enabled', 'feature_value' => '1', 'is_locked' => true]);
         Package::forceCreate(['name' => 'Free Trial', 'slug' => 'free-' . uniqid(), 'package_for' => 'user', 'billing_type' => 'monthly', 'price' => 0, 'currency' => 'USD', 'status' => 'active']);
 
         $html = $this->get('/')->assertOk()->getContent();
@@ -215,6 +218,11 @@ class AddonsTest extends SecurityTestCase
         // Comparison table: add-on features on paid plans say so, with the add-on's limit
         $this->assertStringContainsString('+ Add-on', $html);
         $this->assertStringContainsString('AI outreach · paid add-on', $html);
+
+        // Free plan column: add-on features are "not included", never "coming soon"
+        $this->assertStringNotContainsString('>Soon<', $html);
+        $this->assertNull(\App\Support\PlanFeatureCatalog::legacyValue($starter, 'resend_emails_daily'));
+        $this->assertSame(['addon' => 'resend', 'value' => '50', 'suffix' => '/day'], \App\Support\PlanFeatureCatalog::addonCell($starter, 'resend_emails_daily'));
     }
 
     public function test_switching_add_ons_off_restores_the_old_behaviour(): void
