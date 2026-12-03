@@ -260,4 +260,102 @@ class ProfileImportTest extends SecurityTestCase
             ->assertSee('Fill your profile from a file')->assertSee(route('user.ai-profile.export', 'docx'), false)
             ->assertSee(route('user.ai-profile.import'), false);
     }
+
+    // ── "Copy AI prompt" ─────────────────────────────────────────────────
+
+    public function test_profile_page_has_the_ai_prompt_with_format_and_skill_list(): void
+    {
+        $user = $this->makeSubscribedUser();
+        $res = $this->actingAs($user)->get(route('user.ai-profile.index'))->assertOk()
+            ->assertSee('Copy AI prompt')->assertSee('Build your profile with any AI');
+        $prompt = ProfileTemplate::aiPrompt();
+        foreach (['STEP 1: MY DETAILS', 'REFERENCE FILE', '[BUSINESS DETAILS]', '[OFFERS]', '--- Service ---', 'Laravel Development', 'Short & direct'] as $needle) {
+            $this->assertStringContainsString($needle, $prompt);
+        }
+        $res->assertSee('STEP 1: MY DETAILS');
+    }
+
+    public function test_team_member_does_not_get_the_prompt_button(): void
+    {
+        $company = $this->makeSubscribedUser(['user_type' => 'company']);
+        $member = $this->makeUser(['company_id' => $company->id]);
+        $this->actingAs($member)->get(route('user.ai-profile.index'))->assertOk()->assertDontSee('data-testid="ai-prompt-open"', false);
+    }
+
+    public function test_a_chatbot_answer_with_markdown_is_read_like_the_template(): void
+    {
+        $user = $this->makeSubscribedUser();
+        $answer = <<<TXT
+Here is your profile:
+
+```text
+CUSTOMER NEAR ME - AI SALES PROFILE
+
+## [BUSINESS DETAILS]
+**Company name:** Karachi Web Studio
+**Website:** karachiweb.example
+**Portfolio links:**
+- https://karachiweb.example/work
+**Description:**
+We build fast websites for clinics.
+We also run Google Ads.
+
+**[TARGET AUDIENCE]**
+Target industries:
+- Dental clinics
+- Physiotherapy clinics
+Target locations:
+- Karachi (Pakistan)
+
+[OUTREACH PREFERENCES]
+Language: English
+Tone: Friendly
+Sender name: Bilal Ahmed
+Postal address:
+Signature:
+Bilal Ahmed
+Founder | Karachi Web Studio
+AI instructions:
+Keep emails under 110 words.
+
+[SKILLS]
+- WordPress Development
+- Local SEO
+- Landing Page Development
+
+[SERVICES]
+--- Service ---
+Title: Clinic website
+Price: From $600
+Ideal for: Clinics without online booking
+Active: Yes
+Description:
+A fast, mobile website with online booking.
+
+[OFFERS]
+--- Offer ---
+Title: Free website check
+Price: Free
+Ideal for:
+Active: Yes
+Description: A 10-point review of your current site.
+```
+TXT;
+
+        $this->upload($user, $answer, 'chatgpt-answer.txt')->assertRedirect(route('user.ai-profile.import.preview'));
+        $this->actingAs($user)->get(route('user.ai-profile.import.preview'))->assertOk()->assertSee('Read from your profile file');
+        $this->actingAs($user)->post(route('user.ai-profile.import.apply'), ['remove' => 1])->assertSessionHas('success');
+
+        $p = UserSalesProfile::where('owner_user_id', $user->id)->first();
+        $this->assertSame('Karachi Web Studio', $p->company_name);
+        $this->assertSame('https://karachiweb.example', $p->website);
+        $this->assertSame("We build fast websites for clinics.\nWe also run Google Ads.", $p->description);
+        $this->assertSame(['Dental clinics', 'Physiotherapy clinics'], $p->target_industries);
+        $this->assertSame('friendly', $p->tone);
+        $this->assertSame("Bilal Ahmed\nFounder | Karachi Web Studio", $p->signature);
+        $this->assertSame(3, UserOffer::ownedBy($user)->where('type', 'skill')->count());
+        $this->assertSame('From $600', UserOffer::ownedBy($user)->where('title', 'Clinic website')->value('price_hint'));
+        $this->assertSame('A 10-point review of your current site.', UserOffer::ownedBy($user)->where('title', 'Free website check')->value('description'));
+        $this->assertSame(0, AiUsageLog::count());
+    }
 }
