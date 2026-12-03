@@ -18,7 +18,7 @@
         'service' => ['plural' => 'Services', 'icon' => 'fa-briefcase',          'hint' => 'What clients can buy from you, e.g. "Website redesign". At least ' . $serviceLim['min'] . ', up to ' . $serviceLim['max'] . '.'],
         'offer'   => ['plural' => 'Offers',   'icon' => 'fa-tag',                'hint' => 'Deals that give a lead a reason to buy now. Active offers are the ones AI uses in your messages.'],
     ];
-    $usageLabels = ['website_audit' => 'AI website audits', 'email_draft' => 'AI email drafts', 'offer_builder' => 'AI offers (Offer Builder)'];
+    $usageLabels = ['website_audit' => 'AI website audits', 'email_draft' => 'AI email drafts', 'offer_builder' => 'AI offers (Offer Builder)', 'profile_import' => 'AI profile imports (from a document)'];
 
     // Tab to open first: the one holding an open add/edit form or the first profile error (a #hash in the URL wins in JS)
     $profileTabs = ['sec-business', 'sec-audience', 'sec-outreach'];
@@ -164,6 +164,61 @@
                 @endif
             </span>
         </div>
+    @endif
+
+    {{-- Fill from a file: download the profile (Word / text), edit, upload back; or upload any business document (AI reads it) --}}
+    <div class="asp-card mb-3.5" id="profile-file">
+        <div class="flex flex-col lg:flex-row lg:items-center gap-3 px-4 sm:px-5 py-3">
+            <div class="flex items-start gap-2.5 min-w-0 flex-1">
+                <span class="asp-head-icon"><i class="fas fa-file-arrow-up" aria-hidden="true"></i></span>
+                <div class="min-w-0">
+                    <h2 class="text-sm font-semibold text-gray-900">Fill your profile from a file</h2>
+                    <p class="text-[12px] text-slate-500 leading-relaxed mt-0.5">
+                        Download your whole profile as a Word or text file, change it, and upload it back.
+                        @if($canEdit)
+                            You can also upload any document about your business (company profile, brochure, notes) and AI fills in the details.
+                            You see a preview before anything is saved.
+                        @endif
+                    </p>
+                </div>
+            </div>
+            <div class="flex flex-wrap items-center gap-2 lg:justify-end flex-shrink-0">
+                <a href="{{ route('user.ai-profile.export', 'docx') }}" class="asp-sec" data-testid="export-docx"><i class="fas fa-file-word text-blue-600" aria-hidden="true"></i> Download Word</a>
+                <a href="{{ route('user.ai-profile.export', 'txt') }}" class="asp-sec" data-testid="export-txt"><i class="fas fa-file-lines text-slate-500" aria-hidden="true"></i> Download text</a>
+                @if($canEdit)
+                    <form method="POST" action="{{ route('user.ai-profile.import') }}" enctype="multipart/form-data" class="flex items-center gap-2" id="profile-file-form">
+                        @csrf
+                        <label class="asp-sec cursor-pointer max-w-[210px]" for="profile_file">
+                            <i class="fas fa-paperclip text-slate-500" aria-hidden="true"></i>
+                            <span class="truncate" id="profile-file-name">Choose .docx / .txt</span>
+                        </label>
+                        <input type="file" name="profile_file" id="profile_file" accept=".docx,.txt,.md,application/vnd.openxmlformats-officedocument.wordprocessingml.document,text/plain" class="sr-only" required>
+                        <button type="submit" class="asp-btn" id="profile-file-submit"><i class="fas fa-upload" aria-hidden="true"></i> <span>Upload</span></button>
+                    </form>
+                @endif
+            </div>
+        </div>
+        @error('profile_file')
+            <p class="px-4 sm:px-5 pb-3 -mt-1 text-xs text-red-600">{{ $message }}</p>
+        @enderror
+    </div>
+    @if($canEdit)
+        <script>
+            (function () {
+                var input = document.getElementById('profile_file');
+                var form = document.getElementById('profile-file-form');
+                if (!input || !form) return;
+                input.addEventListener('change', function () {
+                    document.getElementById('profile-file-name').textContent = input.files.length ? input.files[0].name : 'Choose .docx / .txt';
+                });
+                form.addEventListener('submit', function () {
+                    var btn = document.getElementById('profile-file-submit');
+                    btn.disabled = true;
+                    btn.style.opacity = '.7';
+                    btn.innerHTML = '<i class="fas fa-spinner fa-spin" aria-hidden="true"></i> <span>Reading file… (AI can take up to a minute)</span>';
+                });
+            })();
+        </script>
     @endif
 
     {{-- Tabs: one section at a time. Panels are only hidden, never removed, so unsaved values stay. --}}
