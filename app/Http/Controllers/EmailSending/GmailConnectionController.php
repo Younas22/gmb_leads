@@ -75,7 +75,9 @@ class GmailConnectionController extends Controller
             'created_at' => now()->getTimestamp(),
         ]);
 
-        return redirect()->away($this->oauth->authorizationUrl($state, $verifier, $this->emails->account($request->user())?->email));
+        // No login hint: Google shows its account chooser (every signed-in Gmail + "Use another account"),
+        // so the user can connect whichever Gmail they want, not only the one connected before.
+        return redirect()->away($this->oauth->authorizationUrl($state, $verifier));
     }
 
     public function callback(Request $request)
