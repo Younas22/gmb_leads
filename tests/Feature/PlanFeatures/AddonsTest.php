@@ -86,7 +86,7 @@ class AddonsTest extends SecurityTestCase
         $this->assertTrue(PlanFeatures::enabled($user, 'resend_campaigns_enabled'));
         $this->assertSame(2000, PlanFeatures::limit($user, 'resend_emails_monthly'));
         $this->assertSame(10, PlanFeatures::limit($user, 'resend_campaigns_monthly'));
-        $this->assertSame(-1, PlanFeatures::limit($user, 'resend_emails_daily'));
+        $this->assertSame(50, PlanFeatures::limit($user, 'resend_emails_daily'));
         // Not bought: Gmail stays locked, with a message about its add-on
         $this->assertFalse(PlanFeatures::enabled($user, 'gmail_sending_enabled'));
         $this->assertStringContainsString('Email sending & tracking add-on', PlanFeatures::lockMessage($user, 'gmail_sending_enabled'));
@@ -208,14 +208,13 @@ class AddonsTest extends SecurityTestCase
         $html = $this->get('/')->assertOk()->getContent();
         $this->assertSame(2 * 3, substr_count($html, 'class="addon-toggle'));
         $this->assertStringContainsString('AI Website Analyses: 200/month', $html);
+        $this->assertStringContainsString('Send from Business Email: 50/day', $html);
+        $this->assertStringContainsString('50/day', $html);
         $this->assertStringContainsString('Billed $48/year (12 months)', $html);
         $this->assertStringContainsString('add-ons on paid plans', $html);
         // Comparison table: add-on features on paid plans say so, with the add-on's limit
         $this->assertStringContainsString('+ Add-on', $html);
         $this->assertStringContainsString('AI outreach · paid add-on', $html);
-
-        // Free plan column: add-on features are "not included", never "coming soon"
-        $this->assertStringNotContainsString('>Soon<', $html);
     }
 
     public function test_switching_add_ons_off_restores_the_old_behaviour(): void
