@@ -30,6 +30,25 @@ class Subscription extends Model
         'amount_paid' => 'decimal:2',
     ];
 
+    protected static function booted(): void
+    {
+        // Add-ons bought together with the plan turn on when the plan is activated
+        static::saved(function (Subscription $subscription) {
+            if ($subscription->status === 'active' && ($subscription->wasRecentlyCreated || $subscription->wasChanged('status'))
+                && \App\Support\AddonCatalog::installed()) {
+                SubscriptionAddon::activateForSubscription($subscription);
+            }
+        });
+    }
+
+    /**
+     * Paid add-ons on this subscription (config/addons.php).
+     */
+    public function addons()
+    {
+        return $this->hasMany(SubscriptionAddon::class);
+    }
+
     /**
      * Get the package for this subscription.
      */
