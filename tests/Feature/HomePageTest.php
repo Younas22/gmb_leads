@@ -27,24 +27,26 @@ class HomePageTest extends SecurityTestCase
             ->assertSee('Watch Demo');
     }
 
-    public function test_example_reviews_show_live_always_labelled_six_at_a_time(): void
+    public function test_reviews_are_the_resolved_user_feedback_only(): void
     {
-        $html = $this->get('/')->assertOk()
-            ->assertSee('data-sample-reviews="1"', false)
-            ->assertSee('Example reviews · not real customers')
-            ->assertSee('not reviews from real customers')
-            ->assertDontSee('What Our Users Say')
-            ->assertSee('href="#reviews"', false)
-            ->assertSee('Load More Reviews')
-            ->assertSee('Showing 6 of 42')
-            ->assertSee('Ali Raza')->assertSee('Eman Raza')
-            ->assertDontSee('John Smith')
-            ->getContent();
+        // No resolved feedback yet: no reviews section, no nav link, no sample reviews
+        $this->get('/')->assertOk()
+            ->assertDontSee('id="reviews"', false)->assertDontSee('href="#reviews"', false)
+            ->assertDontSee('Example reviews · not real customers');
 
-        $this->assertSame(42, substr_count($html, 'data-review-index='));
-        $this->assertSame(36, preg_match_all('/class="hp-review [^"]*\bhidden\b/', $html));
-        $this->assertSame(42, substr_count($html, '>Sample<'));
-        $this->assertStringNotContainsString('>Verified<', $html);
+        $user = $this->makeUser(['first_name' => 'Waqas', 'last_name' => 'Khan']);
+        foreach (['resolved' => 'Great tool for client hunting', 'pending' => 'Still pending text', 'reviewed' => 'Reviewed only text'] as $status => $message) {
+            \App\Models\UserFeedback::create(['user_id' => $user->id, 'rating' => 4, 'feedback_type' => 'general', 'message' => $message, 'status' => $status]);
+        }
+
+        $this->get('/')->assertOk()
+            ->assertSee('id="reviews"', false)
+            ->assertSee('href="#reviews"', false)
+            ->assertSee('Great tool for client hunting')
+            ->assertSee('Waqas K.')
+            ->assertDontSee('Waqas Khan')
+            ->assertDontSee('Still pending text')
+            ->assertDontSee('Reviewed only text');
     }
 
     public function test_faq_has_twenty_questions_and_matching_structured_data(): void
