@@ -704,7 +704,12 @@
                                             $val = \App\Support\PlanFeatureCatalog::legacyValue($package, $featureKey);
                                         @endphp
                                         <td class="text-center py-2 px-3">
-                                            @if(\App\Support\PlanFeatureCatalog::isLocked($package, $featureKey))
+                                            @if($adCell = \App\Support\PlanFeatureCatalog::addonCell($package, $featureKey))
+                                                <span class="inline-flex flex-col items-center gap-0.5" title="{{ \App\Support\AddonCatalog::name($adCell['addon']) }} add-on">
+                                                    @if($adCell['value'] !== 'true')<span class="text-xs font-semibold text-gray-800">{{ $adCell['value'] === 'unlimited' ? 'Unlimited' : number_format((int) $adCell['value']) . $adCell['suffix'] }}</span>@endif
+                                                    <span class="px-2 py-0.5 rounded-full bg-orange-50 border border-orange-200 text-orange-700 text-[10.5px] font-semibold whitespace-nowrap">+ Add-on</span>
+                                                </span>
+                                            @elseif(\App\Support\PlanFeatureCatalog::isLocked($package, $featureKey))
                                                 <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-orange-50 border border-orange-200 text-orange-700 text-[11px] font-semibold whitespace-nowrap" title="Coming soon"><i class="far fa-clock text-[9px]" aria-hidden="true"></i>Soon</span>
                                             @elseif($meta['type'] === 'bool')
                                                 @if($val === 'true')
