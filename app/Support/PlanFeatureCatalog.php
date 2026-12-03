@@ -91,7 +91,8 @@ final class PlanFeatureCatalog
     {
         $rows = [];
         foreach (self::GROUPS as $group => $title) {
-            $rows['__group_' . $group] = ['name' => $title, 'type' => 'group'];
+            $addon = AddonCatalog::addonForGroup($group);
+            $rows['__group_' . $group] = ['name' => $addon ? $title . ' · paid add-on' : $title, 'type' => 'group', 'addon' => $addon];
             foreach (self::FEATURES as $key => [$name, $desc, $type, $suffix, $g]) {
                 if ($g === $group) {
                     $rows[$key] = ['name' => $name, 'desc' => $desc, 'type' => $type, 'suffix' => $suffix];
@@ -107,6 +108,11 @@ final class PlanFeatureCatalog
     {
         $lines = [];
         foreach (self::CARD as $key) {
+            // Features sold as a paid add-on (and not in the package itself) are shown in the
+            // add-on picker instead of as card lines
+            if (AddonCatalog::addonForFeature($key) && (self::isLocked($package, $key) || self::legacyValue($package, $key) === null)) {
+                continue;
+            }
             [$name, , $type, $suffix] = self::FEATURES[$key];
             $val = self::legacyValue($package, $key);
             $text = match (true) {
@@ -119,6 +125,24 @@ final class PlanFeatureCatalog
         }
 
         return $lines;
+    }
+
+    /**
+     * Comparison-table cell for a feature a paid package does not include but an add-on sells:
+     * ['addon' => key, 'value' => 'true' | '<number>' | 'unlimited', 'suffix' => ..] or null.
+     */
+    public static function addonCell(Package $package, string $key): ?array
+    {
+        $addon = AddonCatalog::addonForFeature($key);
+        if (!$addon || !AddonCatalog::availableFor($package)) {
+            return null;
+        }
+        if (!self::isLocked($package, $key) && self::legacyValue($package, $key) !== null) {
+            return null; // the package already includes it
+        }
+        $raw = strtolower((string) config("addons.items.{$addon}.features.{$key}"));
+
+        return ['addon' => $addon, 'value' => $raw === '1' ? 'true' : $raw, 'suffix' => self::FEATURES[$key][3] ?? ''];
     }
 
     /** The AI features (the "AI outreach" group). */
@@ -161,6 +185,10 @@ final class PlanFeatureCatalog
         }
         if (array_key_exists($group, self::$comingSoon)) {
             return self::$comingSoon[$group];
+        }
+        // Sold as a paid add-on: available now, not "coming soon"
+        if (AddonCatalog::addonForGroup($group)) {
+            return self::$comingSoon[$group] = false;
         }
         $gate = self::GROUP_GATE[$group] ?? null;
         if (!$gate || !\App\Services\FeatureOverrides::installed()) {
