@@ -37,11 +37,11 @@ class AiComingSoonTest extends SecurityTestCase
     {
         $user = $this->makeSubscribedUser([], ['gmail_sending_enabled' => '1', 'email_followups_enabled' => '1', 'resend_campaigns_enabled' => '1']);
         $keys = array_merge(PlanFeatureCatalog::keysOfGroup('ai'), PlanFeatureCatalog::keysOfGroup('email'), PlanFeatureCatalog::keysOfGroup('resend'));
-        $this->assertCount(16, $keys);
+        $this->assertCount(17, $keys);
 
         $this->artisan('plan:coming-soon')->assertSuccessful();
 
-        $this->assertSame(Package::count() * 16, PackageFeature::whereIn('feature_key', $keys)->where('is_locked', true)->count());
+        $this->assertSame(Package::count() * 17, PackageFeature::whereIn('feature_key', $keys)->where('is_locked', true)->count());
         $this->assertSame(0, PackageFeature::whereIn('feature_key', $keys)->where('is_locked', false)->count());
         foreach (['gmail_sending_enabled', 'email_analytics_enabled', 'email_followups_enabled', 'resend_connection_enabled', 'resend_campaigns_enabled'] as $key) {
             $this->assertFalse(PlanFeatures::enabled($user->fresh(), $key), $key);
