@@ -155,6 +155,57 @@ class ProfileTemplate
         return $out;
     }
 
+    /**
+     * A ready-to-copy prompt for ChatGPT / Claude / Gemini: the user fills in a few details
+     * (and may attach their own Word / text file as a reference); the AI answers with the
+     * complete profile in this file's format, which the user saves as .txt and uploads.
+     */
+    public static function aiPrompt(): string
+    {
+        $languages = implode(', ', config('ai.languages', []));
+        $tones = implode(', ', config('ai.tones', []));
+        $skillMin = SkillCatalog::min();
+        $skillMax = SkillCatalog::max();
+        $svc = UserOffer::limits(UserOffer::TYPE_SERVICE);
+        $template = trim(self::toText(new UserSalesProfile(['language' => 'en', 'tone' => 'professional']), collect()));
+
+        return <<<PROMPT
+You are an expert B2B sales strategist and copywriter. Create my complete "AI Sales Profile" for CustomerNearMe, a tool that finds local businesses on Google Maps and writes personalised cold emails to them. The AI that writes those emails will rely only on this profile, so make it specific, honest and useful.
+
+=== STEP 1: MY DETAILS (fill in what you know; short notes in any language are fine) ===
+- Business / company name:
+- What I sell or do (a few lines):
+- Website:
+- Portfolio / examples of my work (links):
+- My ideal clients (industries / niches):
+- Where my clients are (countries / cities):
+- My name and role (the person who signs the emails):
+- Business postal address (shown in the email footer; leave empty if you don't want one yet):
+- My main services and prices:
+- Special offers I really give (free audit, discount, guarantee, trial...):
+- Email language and tone:
+- Anything else (how my emails should sound, what to avoid, my strengths, results I really achieved):
+
+REFERENCE FILE: If I attached a file (Word, text or PDF) about my business or an earlier profile, use it as the main source of facts and copy its style and wording. Where my notes above differ from the file, my notes win.
+
+=== STEP 2: RULES ===
+1. Answer ONLY with the finished profile inside ONE plain-text code block, in EXACTLY the format of STEP 3. Keep every [SECTION] line, every "--- Service ---" / "--- Offer ---" line and every label (the text before ":") exactly as written. No markdown, no bold, no extra headings, no notes before or after.
+2. Never invent facts: no made-up prices, addresses, phone numbers, links, client names, results, statistics or testimonials. If a fact is unknown, leave the value empty after the label. You MAY write the description, target lists, signature, AI instructions and service/offer descriptions from the facts given.
+3. Company name: max 150 characters. Description: 3-6 sentences (max 2000 characters): what the business does, for whom, the main benefit, and what makes it different.
+4. Website and Portfolio links: full https:// addresses only. Portfolio links: up to 10, one per line starting with "- ".
+5. Target industries and Target locations: 8-20 items each, one short item per line starting with "- " (for example "- Dental clinics", "- Dallas, Texas (USA)").
+6. Language: exactly one of: {$languages}. Tone: exactly one of: {$tones}.
+7. Sender name: my full name. Postal address: only if I gave one. Signature: 2-4 lines (name / role | company / website).
+8. AI instructions (max 2000 characters): clear rules for the AI that writes my cold emails: ideal length (e.g. 80-120 words), which problems to look for on a lead's website or Google listing that my services fix, which benefits to stress, the call to action, and what never to say (no fake claims, no spammy words, no pushy tone).
+9. [SKILLS]: {$skillMin} to {$skillMax} skills, one per line starting with "- ", each copied EXACTLY from the SKILL LIST at the end of STEP 3 (only the skill name, e.g. "- Laravel Development"). Choose the ones that match my business best.
+10. [SERVICES]: {$svc['min']} to {$svc['max']} services. [OFFERS]: 0 to 5 offers that I really give. Each one starts with its own "--- Service ---" or "--- Offer ---" line and has: Title (max 150 characters), Price (max 100; empty if unknown), Ideal for (max 255: which kind of client needs it, e.g. "Restaurants without online ordering"), Active: Yes, Description (max 1000: what the client gets, the result, and a short call to action).
+11. Do NOT repeat the SKILL LIST in your answer, and do not write lines starting with "#".
+
+=== STEP 3: THE FORMAT TO FILL IN ===
+{$template}
+PROMPT;
+    }
+
     public static function toText(UserSalesProfile $profile, Collection $items): string
     {
         return implode("\r\n", array_map(fn ($l) => $l[1], self::lines($profile, $items))) . "\r\n";
@@ -212,9 +263,20 @@ class ProfileTemplate
         };
 
         foreach (preg_split('/\r\n|\r|\n/', $text) as $line) {
+            // Answers pasted from ChatGPT / Claude / Gemini: ``` fences, **bold** labels, "## [SECTION]" headings
+            $line = str_replace(['**', '__'], '', $line);
             $trim = trim($line);
-
-            if (str_starts_with($trim, '#') || mb_strtoupper($trim) === self::MARKER) {
+            if (str_starts_with($trim, '```')) {
+                continue;
+            }
+            if (str_starts_with($trim, '#')) {
+                $unhashed = trim(ltrim($trim, "# \t"));
+                if (!preg_match('/^\[\s*[^\]]+\]$/', $unhashed) || self::sectionKey(trim($unhashed, '[] ')) === null) {
+                    continue;   // help line
+                }
+                $trim = $unhashed;
+            }
+            if (mb_strtoupper($trim) === self::MARKER) {
                 continue;
             }
 
