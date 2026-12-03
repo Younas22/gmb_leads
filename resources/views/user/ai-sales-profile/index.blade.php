@@ -183,6 +183,9 @@
                 </div>
             </div>
             <div class="flex flex-wrap items-center gap-2 lg:justify-end flex-shrink-0">
+                @if($canEdit)
+                <button type="button" class="asp-sec" style="border-color:#fdba74;background:#fff7ed;color:#c2410c" data-testid="ai-prompt-open" onclick="document.getElementById('ai-prompt-modal').classList.remove('hidden');document.body.style.overflow='hidden'"><i class="fas fa-wand-magic-sparkles" aria-hidden="true"></i> Copy AI prompt</button>
+                @endif
                 <a href="{{ route('user.ai-profile.export', 'docx') }}" class="asp-sec" data-testid="export-docx"><i class="fas fa-file-word text-blue-600" aria-hidden="true"></i> Download Word</a>
                 <a href="{{ route('user.ai-profile.export', 'txt') }}" class="asp-sec" data-testid="export-txt"><i class="fas fa-file-lines text-slate-500" aria-hidden="true"></i> Download text</a>
                 @if($canEdit)
@@ -202,6 +205,57 @@
             <p class="px-4 sm:px-5 pb-3 -mt-1 text-xs text-red-600">{{ $message }}</p>
         @enderror
     </div>
+    {{-- "Copy AI prompt": fill in a few details, paste into ChatGPT / Claude / Gemini (optionally with your own file), save the answer as .txt, upload it here --}}
+    @php $aiPrompt = \App\Services\SalesProfile\ProfileTemplate::aiPrompt(); @endphp
+    <div id="ai-prompt-modal" class="hidden fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-6" role="dialog" aria-modal="true" aria-labelledby="ai-prompt-title">
+        <div class="absolute inset-0 bg-slate-900/50" data-close-ai-prompt></div>
+        <div class="relative bg-white rounded-2xl shadow-xl w-full max-w-3xl max-h-[92vh] flex flex-col">
+            <div class="flex items-start justify-between gap-3 px-5 pt-4 pb-3 border-b border-slate-100">
+                <div>
+                    <h2 id="ai-prompt-title" class="text-[15px] font-bold text-gray-900"><i class="fas fa-wand-magic-sparkles text-orange-500 mr-1" aria-hidden="true"></i> Build your profile with any AI</h2>
+                    <p class="text-[12px] text-slate-500 mt-0.5">Works with ChatGPT, Claude, Gemini or any other AI chat.</p>
+                </div>
+                <button type="button" class="asp-act" data-close-ai-prompt aria-label="Close"><i class="fas fa-xmark" aria-hidden="true"></i></button>
+            </div>
+            <div class="px-5 py-3 overflow-y-auto">
+                <ol class="grid grid-cols-1 sm:grid-cols-3 gap-2 text-[12px] text-slate-700 mb-3">
+                    <li class="bg-orange-50 border border-orange-100 rounded-xl px-3 py-2"><strong class="text-orange-700">1. Copy</strong> this prompt and paste it into your AI chat.</li>
+                    <li class="bg-orange-50 border border-orange-100 rounded-xl px-3 py-2"><strong class="text-orange-700">2. Fill in</strong> a few details in STEP 1. You can also attach your own Word / text file as a reference.</li>
+                    <li class="bg-orange-50 border border-orange-100 rounded-xl px-3 py-2"><strong class="text-orange-700">3. Save</strong> the AI's answer in a .txt file (e.g. Notepad) and upload it here. You see a preview first.</li>
+                </ol>
+                <textarea id="ai-prompt-text" readonly class="asp-field is-mono w-full" style="min-height:46vh;font-size:11.5px" aria-label="AI prompt">{{ $aiPrompt }}</textarea>
+            </div>
+            <div class="flex flex-wrap items-center justify-between gap-2 px-5 py-3 border-t border-slate-100">
+                <span class="text-[12px] text-green-700 font-medium hidden" id="ai-prompt-copied" role="status"><i class="fas fa-check" aria-hidden="true"></i> Copied! Now paste it into your AI chat.</span>
+                <span></span>
+                <div class="flex items-center gap-2">
+                    <button type="button" class="asp-sec" data-close-ai-prompt>Close</button>
+                    <button type="button" class="asp-btn" id="ai-prompt-copy" data-testid="ai-prompt-copy"><i class="fas fa-copy" aria-hidden="true"></i> Copy prompt</button>
+                </div>
+            </div>
+        </div>
+    </div>
+    <script>
+        (function () {
+            var modal = document.getElementById('ai-prompt-modal');
+            var text = document.getElementById('ai-prompt-text');
+            var done = document.getElementById('ai-prompt-copied');
+            if (!modal) return;
+            function close() { modal.classList.add('hidden'); document.body.style.overflow = ''; }
+            modal.querySelectorAll('[data-close-ai-prompt]').forEach(function (el) { el.addEventListener('click', close); });
+            document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && !modal.classList.contains('hidden')) close(); });
+            document.getElementById('ai-prompt-copy').addEventListener('click', function () {
+                function ok() { done.classList.remove('hidden'); setTimeout(function () { done.classList.add('hidden'); }, 4000); }
+                function fallback() { text.focus(); text.select(); try { document.execCommand('copy'); ok(); } catch (e) {} }
+                if (navigator.clipboard && window.isSecureContext) {
+                    navigator.clipboard.writeText(text.value).then(ok, fallback);
+                } else {
+                    fallback();
+                }
+            });
+        })();
+    </script>
+
     @if($canEdit)
         <script>
             (function () {
