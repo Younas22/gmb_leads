@@ -139,6 +139,7 @@ Route::middleware(['web', 'auth'])->group(function () {
             Route::get('/subscription', [SubscriptionController::class, 'index'])->name('subscription');
             Route::post('/subscription/upgrade', [SubscriptionController::class, 'upgrade'])->name('subscription.upgrade');
             Route::post('/payment/submit', [SubscriptionController::class, 'submitPayment'])->name('payment.submit');
+            Route::post('/addons/submit', [SubscriptionController::class, 'submitAddonPayment'])->name('addons.submit');
             Route::post('/subscription/apply-free', [SubscriptionController::class, 'applyFreePlan'])->name('subscription.apply-free');
             Route::post('/subscription/cancel', [SubscriptionController::class, 'cancelPlan'])->name('subscription.cancel');
 
