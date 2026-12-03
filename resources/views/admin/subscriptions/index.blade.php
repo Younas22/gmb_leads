@@ -182,6 +182,16 @@
                                 <div class="ml-3">
                                     <div class="text-sm font-medium text-gray-900">{{ $subscription->package->name ?? 'Deleted Package' }} ({{ $subscription->package->billing_type }})</div>
                                     <div class="text-xs text-gray-500">{{ $subscription->package ? $subscription->package->currency . ' ' . number_format($subscription->package->price, 2) : 'N/A' }}</div>
+                                    @if(\App\Support\AddonCatalog::enabled())
+                                        @php $subAddons = \App\Support\AddonCatalog::statuses($subscription); @endphp
+                                        @if($subAddons)
+                                            <div class="mt-1 flex flex-wrap gap-1">
+                                                @foreach($subAddons as $saKey => $saStatus)
+                                                    <span class="px-1.5 py-0.5 rounded text-[10px] font-semibold {{ $saStatus === 'active' ? 'bg-green-100 text-green-700' : 'bg-yellow-100 text-yellow-700' }}">+ {{ \App\Support\AddonCatalog::name($saKey) }}{{ $saStatus === 'pending' ? ' (pending)' : '' }}</span>
+                                                @endforeach
+                                            </div>
+                                        @endif
+                                    @endif
                                 </div>
                             </div>
                         </td>
