@@ -213,6 +213,9 @@ class AddonsTest extends SecurityTestCase
         // Comparison table: add-on features on paid plans say so, with the add-on's limit
         $this->assertStringContainsString('+ Add-on', $html);
         $this->assertStringContainsString('AI outreach · paid add-on', $html);
+
+        // Free plan column: add-on features are "not included", never "coming soon"
+        $this->assertStringNotContainsString('>Soon<', $html);
     }
 
     public function test_switching_add_ons_off_restores_the_old_behaviour(): void
