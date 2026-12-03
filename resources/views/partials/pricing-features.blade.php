@@ -28,3 +28,8 @@
         </li>
     @endforeach
 </ul>
+@if(\App\Support\AddonCatalog::availableFor($package))
+    @include('partials.addon-picker', ['package' => $package, 'onDark' => $onDark])
+@elseif(\App\Support\AddonCatalog::enabled() && (float) $package->price == 0)
+    <p class="-mt-3 mb-5 text-[12px] {{ $onDark ? 'opacity-70' : 'text-gray-500' }}"><i class="fas fa-puzzle-piece mr-1" aria-hidden="true"></i>AI, email sending and campaigns are available as add-ons on paid plans.</p>
+@endif
