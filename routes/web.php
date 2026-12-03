@@ -264,6 +264,12 @@ Route::middleware(['web', 'auth'])->group(function () {
                         Route::put('/offers/{offer}', [App\Http\Controllers\AiSalesProfile\SalesOfferController::class, 'update'])->whereNumber('offer')->name('offers.update');
                         Route::patch('/offers/{offer}/toggle', [App\Http\Controllers\AiSalesProfile\SalesOfferController::class, 'toggle'])->whereNumber('offer')->name('offers.toggle');
                         Route::delete('/offers/{offer}', [App\Http\Controllers\AiSalesProfile\SalesOfferController::class, 'destroy'])->whereNumber('offer')->name('offers.destroy');
+                        // Download the profile as Word / text, upload a file (template or any business document) → preview → apply
+                        Route::get('/export/{format}', [App\Http\Controllers\AiSalesProfile\SalesProfileImportController::class, 'export'])->whereIn('format', ['docx', 'txt'])->name('export');
+                        Route::post('/import', [App\Http\Controllers\AiSalesProfile\SalesProfileImportController::class, 'upload'])->middleware('throttle:10,1')->name('import');
+                        Route::get('/import', [App\Http\Controllers\AiSalesProfile\SalesProfileImportController::class, 'preview'])->name('import.preview');
+                        Route::post('/import/apply', [App\Http\Controllers\AiSalesProfile\SalesProfileImportController::class, 'apply'])->name('import.apply');
+                        Route::delete('/import', [App\Http\Controllers\AiSalesProfile\SalesProfileImportController::class, 'cancel'])->name('import.cancel');
                     });
 
                 // Offers in the AI Sales Profile (AI Offer Builder engine): 4 categories / 16 offer types →
