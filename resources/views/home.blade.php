@@ -566,7 +566,7 @@
                             @endif
                             <div class="text-[32px] leading-tight font-extrabold tracking-tight text-[#111111]">
                                 @if($package->price == 0)
-                                    {{ $currency['symbol'] }}0<span class="text-[14px] font-medium text-gray-500">/month</span>
+                                    {{ $currency['symbol'] }}0<span class="text-[14px] font-medium text-gray-500">/3 days</span>
                                 @else
                                     {{ $currency['symbol'] }}{{ number_format(\App\Services\CurrencyHelper::convert((float)$package->price, $currency), 0) }}<span class="text-[14px] font-medium text-gray-500">/month</span>
                                 @endif
@@ -622,7 +622,7 @@
                             @endif
                             <div class="text-[32px] leading-tight font-extrabold tracking-tight text-[#111111]">
                                 @if($package->price == 0)
-                                    {{ $currency['symbol'] }}0<span class="text-[14px] font-medium text-gray-500">/month</span>
+                                    {{ $currency['symbol'] }}0<span class="text-[14px] font-medium text-gray-500">/3 days</span>
                                 @else
                                     {{ $currency['symbol'] }}{{ number_format(\App\Services\CurrencyHelper::convert((float)$package->price / 12, $currency), 0) }}<span class="text-[14px] font-medium text-gray-500">/mo</span>
                                 @endif
@@ -676,7 +676,7 @@
                                         <span class="text-xs font-bold {{ $package->is_popular ? 'text-primary-orange' : 'text-gray-900' }}">{{ $package->name }}</span>
                                         <div class="text-xs text-gray-400 mt-0.5">
                                             @if($package->price == 0)
-                                                Free
+                                                Free · 3 days
                                             @else
                                                 {{ $currency['symbol'] }}{{ number_format(\App\Services\CurrencyHelper::convert((float)$package->price, $currency), 0) }}/mo
                                             @endif
