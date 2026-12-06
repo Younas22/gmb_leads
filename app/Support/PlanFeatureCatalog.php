@@ -16,7 +16,7 @@ final class PlanFeatureCatalog
         'leads' => 'Lead generation',
         'ai' => 'AI outreach',
         'email' => 'Email sending & tracking',
-        'resend' => 'Resend & campaigns',
+        'resend' => 'Business email & campaigns',
         'account' => 'Account & support',
     ];
 
@@ -45,11 +45,11 @@ final class PlanFeatureCatalog
         'email_analytics_enabled' => ['Email Analytics', 'Delivery, replies and results in one dashboard', 'bool', '', 'email'],
         'email_followups_enabled' => ['Follow-up Reminders', 'Never forget to follow up with a lead', 'bool', '', 'email'],
 
-        'resend_connection_enabled' => ['Resend Integration', 'Connect your own Resend account and domain', 'bool', '', 'resend'],
-        'resend_single_sending_enabled' => ['Send via Resend', 'One-to-one emails through your Resend domain', 'bool', '', 'resend'],
+        'resend_connection_enabled' => ['Business Email Connection', 'Connect your own business email domain', 'bool', '', 'resend'],
+        'resend_single_sending_enabled' => ['Send from Business Email', 'One-to-one emails from your own business domain', 'bool', '', 'resend'],
         'resend_campaigns_enabled' => ['Email Campaigns', 'Campaigns to your opted-in contacts and lead folders', 'bool', '', 'resend'],
-        'resend_emails_daily' => ['Business Emails per Day', 'One-to-one emails sent from your business email (Resend)', 'value', '/day', 'resend'],
-        'resend_emails_monthly' => ['Resend Emails per Month', 'Emails sent through your Resend account', 'value', '/month', 'resend'],
+        'resend_emails_daily' => ['Business Emails per Day', 'One-to-one emails sent from your business email', 'value', '/day', 'resend'],
+        'resend_emails_monthly' => ['Business Emails per Month', 'Emails sent from your business email', 'value', '/month', 'resend'],
         'resend_contacts_limit' => ['Opted-in Contacts', 'Contacts you can keep for campaigns', 'value', '', 'resend'],
         'resend_campaigns_monthly' => ['Campaigns per Month', 'Campaigns you can send each month', 'value', '/month', 'resend'],
 

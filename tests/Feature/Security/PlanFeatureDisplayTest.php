@@ -49,7 +49,7 @@ class PlanFeatureDisplayTest extends SecurityTestCase
 
         $this->get('/')->assertOk()
             ->assertSee('AI Email Drafts')->assertSee('100/month')->assertSee('Send from Gmail')->assertSee('Email Campaigns')
-            ->assertSee('Everything Included by Plan')->assertSee('AI outreach')->assertSee('Resend &amp; campaigns', false);
+            ->assertSee('Everything Included by Plan')->assertSee('AI outreach')->assertSee('Business email &amp; campaigns', false);
     }
 
     public function test_subscription_page_shows_plan_usage_and_active_features(): void

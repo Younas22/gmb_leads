@@ -52,10 +52,10 @@ return [
             ],
         ],
         'resend' => [
-            'name' => 'Resend & campaigns',
+            'name' => 'Business email & campaigns',
             'group' => 'resend',
             'price' => 3,
-            'summary' => 'Send from your business email (Resend) and run email campaigns',
+            'summary' => 'Send from your business email and run email campaigns',
             'features' => [
                 'resend_connection_enabled' => '1',
                 'resend_single_sending_enabled' => '1',
