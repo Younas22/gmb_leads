@@ -331,7 +331,6 @@
                             </div>
                         @endforeach
                     </div>
-                    <p class="text-xs text-slate-500 mt-3">Website audits and email drafts are coming soon.</p>
                 </div>
             </div>
         </details>

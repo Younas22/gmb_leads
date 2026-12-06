@@ -187,6 +187,12 @@ final class AddonCatalog
             . '/month) on the Subscription page to unlock this.';
     }
 
+    /** Shown on the free plan, where add-ons are not sold: upgrade first. */
+    public static function freePlanLockMessage(string $addon): string
+    {
+        return 'Upgrade to a paid plan and add the ' . self::name($addon) . ' add-on to unlock this.';
+    }
+
     private static ?int $cacheRequest = null;
 
     /** The cache lives for one request only (queue workers and tests reuse the process). */

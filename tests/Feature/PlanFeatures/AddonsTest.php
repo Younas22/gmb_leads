@@ -114,7 +114,7 @@ class AddonsTest extends SecurityTestCase
 
         $this->assertFalse(AddonCatalog::availableFor($free));
         $sub = $this->activeSubscription($user, $free);
-        $this->assertSame('Coming soon', PlanFeatures::lockMessage($user, 'ai_sales_profile_enabled'));
+        $this->assertSame('Upgrade to a paid plan and add the AI Outreach add-on to unlock this.', PlanFeatures::lockMessage($user, 'ai_sales_profile_enabled'));
         $this->assertFalse(PlanFeatures::enabled($user, 'ai_sales_profile_enabled'));
         $this->assertSame([], AddonCatalog::statuses($sub));
     }

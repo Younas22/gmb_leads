@@ -213,7 +213,7 @@ function resendVerification() {
             <li class="dbx-step">
                 <span class="dbx-step-i" aria-hidden="true"><i class="fas {{ $sIcon }}"></i></span>
                 <span class="min-w-0">
-                    <span class="flex flex-wrap items-center gap-1.5 text-[14px] font-semibold text-[#111827]">{{ $sTitle }}@if($sLock)<span class="dbx-soon" title="{{ $sLock }}">soon</span>@endif</span>
+                    <span class="flex flex-wrap items-center gap-1.5 text-[14px] font-semibold text-[#111827]">{{ $sTitle }}@if($sLock)<span class="dbx-soon" title="{{ $sLock }}">{{ \App\Support\PlanFeatureCatalog::comingSoon($si === 2 ? 'ai' : 'email') ? 'soon' : 'locked' }}</span>@endif</span>
                     <span class="block text-[12px] text-[#64748B] leading-snug mt-0.5">{{ $sText }}</span>
                 </span>
                 @if($si < 3)<span class="dbx-arrow" aria-hidden="true"><i class="fas fa-arrow-right"></i></span>@endif
@@ -397,7 +397,12 @@ function resendVerification() {
         <p class="text-[14px] text-[#475569] mt-0.5">Let AI analyze businesses, write personalized emails and help you get replies.</p>
         <p class="text-[12px] text-[#64748B] mt-0.5">{{ $aiLock }}</p>
     </div>
-    <span class="dbx-pill bg-[#F97316] text-white self-start sm:self-center" role="status">Coming Soon</span>
+    @if(\App\Support\PlanFeatureCatalog::aiComingSoon())
+        <span class="dbx-pill bg-[#F97316] text-white self-start sm:self-center" role="status">Coming Soon</span>
+    @else
+        {{-- Sold as an add-on (or on a paid plan): send the user where they can unlock it --}}
+        <a href="{{ route('user.subscription') }}" class="dbx-pill bg-[#F97316] text-white hover:bg-[#EA580C] self-start sm:self-center" data-testid="dashboard-ai-unlock">Unlock AI <i class="fas fa-arrow-right text-[11px] ml-1" aria-hidden="true"></i></a>
+    @endif
 </section>
 @endif
 

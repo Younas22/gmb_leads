@@ -78,10 +78,13 @@ class FeatureOverrides
         $row = $subscription->package?->features->firstWhere('feature_key', $key);
 
         // A feature the package locks but an add-on sells: point the user to that add-on
-        if ($row && !empty($row->is_locked) && \App\Support\AddonCatalog::availableFor($subscription->package)
+        // (on the free plan: to a paid plan first, since add-ons are sold on paid plans only)
+        if ($row && !empty($row->is_locked) && \App\Support\AddonCatalog::enabled()
             && ($addon = \App\Support\AddonCatalog::addonForFeature($key))) {
             $row = clone $row;
-            $row->lock_message = \App\Support\AddonCatalog::lockMessage($addon, $subscription->package);
+            $row->lock_message = \App\Support\AddonCatalog::availableFor($subscription->package)
+                ? \App\Support\AddonCatalog::lockMessage($addon, $subscription->package)
+                : \App\Support\AddonCatalog::freePlanLockMessage($addon);
         }
 
         return $row;
