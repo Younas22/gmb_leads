@@ -168,8 +168,16 @@ class ProfileTemplate
         $skillMax = SkillCatalog::max();
         $svc = UserOffer::limits(UserOffer::TYPE_SERVICE);
         $template = trim(self::toText(new UserSalesProfile(['language' => 'en', 'tone' => 'professional']), collect()));
+        $profileUrl = route('user.ai-profile.index');
 
         return <<<PROMPT
+Claude: use Claude in Chrome for this. Open {$profileUrl} in my Chrome (I am already signed in) and read everything I have already saved there.
+
+Please use all the information I have already provided to complete my profile. Fill in any missing or incomplete details based on the available information about my business. Also, create suitable offers based on the services I provide, so that my AI Sales Profile is as complete and professional as possible.
+Please ensure the profile is specific, accurate, and professional. Do not include any false information, unrealistic promises, or invented business details.
+
+(If you cannot use a browser, follow the steps below instead and answer in the STEP 3 format.)
+
 You are an expert B2B sales strategist and copywriter. Create my complete "AI Sales Profile" for CustomerNearMe, a tool that finds local businesses on Google Maps and writes personalised cold emails to them. The AI that writes those emails will rely only on this profile, so make it specific, honest and useful.
 
 === STEP 1: MY DETAILS (fill in what you know; short notes in any language are fine) ===
