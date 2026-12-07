@@ -514,7 +514,7 @@ function resendVerification() {
         </div>
     </div>
     <div class="flex flex-wrap gap-2">
-        <a href="{{ route('user.tutorials') }}" class="ui-btn-light ui-sm"><i class="fas fa-play-circle text-red-600" aria-hidden="true"></i>Playlist</a>
+        <a href="{{ route('user.tutorials') }}" class="ui-btn-light ui-sm"><i class="fas fa-play-circle text-red-600" aria-hidden="true"></i>Guideline</a>
         <a href="https://chat.whatsapp.com/JoXwhqeKW5sCRGuovBNQm8" target="_blank" rel="noopener noreferrer" class="ui-btn-light ui-sm"><i class="fab fa-whatsapp text-green-700" aria-hidden="true"></i>Community</a>
         <a href="{{ route('user.search') }}" class="ui-btn ui-sm"><i class="fas fa-search" aria-hidden="true"></i>Start First Search</a>
     </div>

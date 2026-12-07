@@ -27,9 +27,10 @@ class UserPagesRenderTest extends SecurityTestCase
 
         $this->actingAs($user)->get('/user/tutorials')->assertOk()
             ->assertSee('cnm-ui', false)
-            ->assertSee('All Tutorials')
-            ->assertSee('Your Progress')
-            ->assertSee('data-tutorial=', false);
+            ->assertSee('Guideline')
+            ->assertSee('youtube.com/embed/HybSLjeJBH8', false)
+            ->assertSee('data-seconds="365"', false) // 06:05 Chrome Extension
+            ->assertSee('id="add-extension"', false);
     }
 
     public function test_dashboard_hides_ai_assistant_when_ai_is_not_in_the_plan(): void

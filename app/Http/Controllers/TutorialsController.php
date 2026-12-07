@@ -9,56 +9,47 @@ use Illuminate\Support\Facades\Auth;
 
 class TutorialsController extends Controller
 {
+    /** The full CustomerNearMe guide: one YouTube video with chapters users can jump to. */
+    public const VIDEO_ID = 'HybSLjeJBH8';
+
+    /** [start "MM:SS", title, optional anchor used in links such as /user/tutorials#add-extension] */
+    public const CHAPTERS = [
+        ['00:00', 'Basic Overview of CustomerNearMe', 'overview'],
+        ['03:15', 'Account Registration & Setup', 'registration'],
+        ['04:35', 'Subscription Plans & Pricing', 'subscription'],
+        ['06:05', 'Chrome Extension Installation & Setup', 'add-extension'],
+        ['08:10', 'Creating Your AI Sales Profile', 'ai-sales-profile'],
+        ['15:17', 'Connecting Your Gmail Account', 'gmail'],
+        ['16:15', 'Connecting Your Business Email', 'business-email'],
+        ['18:05', 'Generating Leads from Google Maps', 'find-leads'],
+        ['21:18', 'Managing Leads in the Leads Dashboard', 'my-leads'],
+        ['26:28', 'AI Website Analysis & Business Insights', 'ai-analysis'],
+        ['33:26', 'Email Outreach Using Gmail & Business Email', 'email-outreach'],
+        ['39:04', 'Creating & Managing Email Campaigns', 'campaigns'],
+        ['42:00', 'Final Thoughts & Getting Started', 'final-thoughts'],
+    ];
+
     /**
-     * Show the tutorials page
+     * Show the guideline page (one video with chapters)
      */
     public function index()
     {
-        $user = Auth::user();
-        
-        // Get user's completed tutorials
-        $completedTutorials = UserTutorialProgress::where('user_id', $user->id)
-            ->where('completed', true)
-            ->pluck('tutorial_key')
-            ->toArray();
-
-        // Define tutorial structure
-        $tutorials = $this->getTutorialData();
-        
-        // Calculate progress
-        $completedCount = count($completedTutorials);
-        $totalTutorials = count($tutorials);
-        $progressPercentage = $totalTutorials > 0 ? round(($completedCount / $totalTutorials) * 100) : 0;
-        
-        // Calculate total duration (format: "M:SS min")
-        $totalSeconds = array_sum(array_map(function($tutorial) {
-            $time = trim(str_replace('min', '', $tutorial['duration']));
-            $parts = explode(':', $time);
-            $minutes = isset($parts[0]) ? (int) $parts[0] : 0;
-            $seconds = isset($parts[1]) ? (int) $parts[1] : 0;
-            return ($minutes * 60) + $seconds;
-        }, $tutorials));
-        $totalDuration = round($totalSeconds / 60);
-
-        // Prepare tutorials data for JavaScript
-        $tutorialsData = [];
-        foreach ($tutorials as $tutorial) {
-            $tutorialsData[$tutorial['key']] = [
-                'title' => $tutorial['title'],
-                'description' => $tutorial['description'],
-                'duration' => $tutorial['duration'],
-                'objectives' => $tutorial['objectives']
+        $chapters = [];
+        foreach (self::CHAPTERS as $i => [$time, $title, $anchor]) {
+            [$m, $sec] = array_map('intval', explode(':', $time));
+            $chapters[] = [
+                'number' => $i < count(self::CHAPTERS) - 1 ? $i + 1 : null,
+                'time' => $time,
+                'seconds' => $m * 60 + $sec,
+                'title' => $title,
+                'anchor' => $anchor,
             ];
         }
 
-        return view('user.tutorials', compact(
-            'tutorials',
-            'completedTutorials',
-            'completedCount',
-            'progressPercentage',
-            'totalDuration',
-            'tutorialsData'
-        ));
+        return view('user.tutorials', [
+            'videoId' => self::VIDEO_ID,
+            'chapters' => $chapters,
+        ]);
     }
 
     /**
@@ -114,125 +105,7 @@ class TutorialsController extends Controller
     private function getTutorialData()
     {
         return [
-            [
-                'key' => 'add-extension',
-                'title' => 'How to Add Extension',
-                'description' => 'CustomerNearme Chrome Extension install aur setup karna',
-                'duration' => '2:17 min',
-                'category' => 'getting-started',
-                'order' => 1,
-                'icon' => 'puzzle-piece',
-                'color' => 'indigo',
-                'youtube_id' => 'fIhGuN3bW78',
-                'objectives' => [
-                    'Extension ZIP file download karna',
-                    'Chrome Extensions page kholna',
-                    'Developer mode enable karna',
-                    'Extension load aur activate karna'
-                ]
-            ],
-            [
-                'key' => 'subscription',
-                'title' => 'CustomerNearMe Subscription Plans',
-                'description' => 'Subscription plans dekhein, upgrade karein aur billing manage karein',
-                'duration' => '2:11 min',
-                'category' => 'getting-started',
-                'order' => 2,
-                'icon' => 'crown',
-                'color' => 'yellow',
-                'youtube_id' => 'JLk_nhsCggE',
-                'objectives' => [
-                    'Available subscription plans compare karna',
-                    'Plan upgrade ya downgrade karna',
-                    'Billing history dekhna',
-                    'Payment method manage karna'
-                ]
-            ],
-            [
-                'key' => 'find-leads',
-                'title' => 'Find Leads from Google Maps',
-                'description' => 'Google Maps se business leads dhundhne ka complete tarika',
-                'duration' => '4:00 min',
-                'category' => 'getting-started',
-                'order' => 3,
-                'icon' => 'search-location',
-                'color' => 'green',
-                'youtube_id' => 'D9zkAuRRo8A',
-                'objectives' => [
-                    'Business keyword aur location se search karna',
-                    'Category aur rating filters lagana',
-                    'Search results mein se leads select karna',
-                    'Leads ko save karna apne collection mein'
-                ]
-            ],
-            [
-                'key' => 'my-leads',
-                'title' => 'Manage & Export Leads Easily',
-                'description' => 'Saved leads ko manage, filter aur export karna',
-                'duration' => '7:17 min',
-                'category' => 'getting-started',
-                'order' => 4,
-                'icon' => 'bookmark',
-                'color' => 'orange',
-                'youtube_id' => 'nlHkNf_BkxM',
-                'objectives' => [
-                    'Saved leads ki list dekhna aur filter karna',
-                    'Lead details aur contact information access karna',
-                    'Leads ko CSV format mein export karna',
-                    'Unwanted leads delete karna'
-                ]
-            ],
-            [
-                'key' => 'dashboard',
-                'title' => 'CustomerNearMe Dashboard',
-                'description' => 'Dashboard ka overview samjhein — stats, activity aur quick actions',
-                'duration' => '2:09 min',
-                'category' => 'getting-started',
-                'order' => 5,
-                'icon' => 'home',
-                'color' => 'blue',
-                'youtube_id' => 'NkPv0nv6Kf0',
-                'objectives' => [
-                    'Dashboard interface navigate karna',
-                    'Total leads, searches aur subscription stats dekhna',
-                    'Recent activity monitor karna',
-                    'Quick action buttons ka use karna'
-                ]
-            ],
-            [
-                'key' => 'profile',
-                'title' => 'Profile Settings Guide',
-                'description' => 'Account information, password aur preferences update karna',
-                'duration' => '1:11 min',
-                'category' => 'advanced',
-                'order' => 6,
-                'icon' => 'user-cog',
-                'color' => 'purple',
-                'youtube_id' => 'Q2TgEQh6XSU',
-                'objectives' => [
-                    'Name, email aur profile picture update karna',
-                    'Password change karna',
-                    'Notification preferences set karna',
-                    'Account security settings configure karna'
-                ]
-            ],
-            [
-                'key' => 'feedback',
-                'title' => 'Send Feedback & Contact Support',
-                'description' => 'Apna feedback submit karein aur support se rabta karein',
-                'duration' => '2:02 min',
-                'category' => 'advanced',
-                'order' => 7,
-                'icon' => 'comments',
-                'color' => 'pink',
-                'youtube_id' => '8Cb_L-LmezA',
-                'objectives' => [
-                    'Feedback form fill karna',
-                    'Star rating dena',
-                    'Bug report ya suggestion submit karna',
-                    'Support team se contact karna'
-                ]
-            ],
+            ['key' => 'full-guide', 'title' => 'CustomerNearMe Guideline', 'youtube_id' => self::VIDEO_ID],
         ];
     }
 

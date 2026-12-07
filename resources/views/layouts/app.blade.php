@@ -112,10 +112,10 @@
                         <i class="fab fa-whatsapp sm:mr-2" aria-hidden="true"></i>
                         <span class="hidden sm:inline">Community</span>
                     </a>
-                    <!-- Playlist Button -->
-                    <a href="{{ route('user.tutorials') }}" aria-label="Playlist" title="Playlist" class="inline-flex items-center justify-center h-10 min-w-[2.5rem] px-3 sm:px-4 bg-white hover:bg-red-50 border border-red-500 text-red-600 text-sm font-semibold rounded-full transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-red-600">
+                    <!-- Guideline Button -->
+                    <a href="{{ route('user.tutorials') }}" aria-label="Guideline" title="Guideline" class="inline-flex items-center justify-center h-10 min-w-[2.5rem] px-3 sm:px-4 bg-white hover:bg-red-50 border border-red-500 text-red-600 text-sm font-semibold rounded-full transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-red-600">
                         <i class="fab fa-youtube sm:mr-2" aria-hidden="true"></i>
-                        <span class="hidden sm:inline">Playlist</span>
+                        <span class="hidden sm:inline">Guideline</span>
                     </a>
                     <!-- Add Extension Button -->
                     <button type="button" onclick="openExtensionModal()" aria-label="Add Extension" title="Add Extension" class="inline-flex items-center justify-center h-10 min-w-[2.5rem] px-3 sm:px-5 bg-[#F97316] hover:bg-[#EA580C] text-white text-sm font-semibold rounded-full transition-colors shadow-sm focus:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-orange-500">
