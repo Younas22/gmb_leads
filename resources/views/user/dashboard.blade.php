@@ -46,7 +46,9 @@
 </style>
 
 <main class="cnm-ui ui-page !max-w-[1440px] space-y-5">
+{{-- "Welcome to CustomerNearMe!" modal after login: switched off for now. To bring it back, restore:
 @include('user.welcome-tutorial-modal')
+--}}
 
 {{-- Phase 4: follow-up reminders (reminders only; nothing is sent automatically) --}}
 @if(\App\Services\PlanFeatures::enabled(auth()->user(), 'email_followups_enabled'))
