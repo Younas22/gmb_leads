@@ -78,10 +78,12 @@
                         <i class="fas fa-bookmark w-5 text-center mr-3"></i>
                         My Leads
                     </a>
+                    {{-- Lead Center hidden from the sidebar for now (page and routes still work). To show it again, uncomment:
                     <a href="{{ route('user.lead-center.index') }}" class="flex items-center px-3 py-2.5 text-sm text-gray-600 hover:bg-gray-100 rounded-xl font-medium transition-colors {{ request()->routeIs('user.lead-center.*') ? 'text-orange-700 bg-orange-50 font-semibold' : '' }}">
                         <i class="fas fa-bullseye w-5 text-center mr-3"></i>
                         Lead Center
                     </a>
+                    --}}
 
                     {{-- Plan features: shown when included, shown with a lock and the admin's message when the
                          admin locked them (package or per-user "Custom features"), hidden otherwise --}}
