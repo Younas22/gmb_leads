@@ -114,6 +114,26 @@
                 <input type="month" name="month" value="{{ request('month') }}"
                     class="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-primary-500 focus:border-primary-500">
             </div>
+            @if($aiInstalled)
+            <div class="w-40">
+                <label class="block text-sm font-medium text-gray-700 mb-1">AI usage period</label>
+                <select name="ai_period" class="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-primary-500 focus:border-primary-500">
+                    <option value="month" @selected($aiPeriod === 'month')>This month</option>
+                    <option value="last_month" @selected($aiPeriod === 'last_month')>Last month</option>
+                    <option value="all" @selected($aiPeriod === 'all')>All time</option>
+                </select>
+            </div>
+            <div class="w-36">
+                <label class="block text-sm font-medium text-gray-700 mb-1">AI requests ≥</label>
+                <input type="number" name="ai_requests_min" min="0" step="1" value="{{ request('ai_requests_min') }}" placeholder="e.g. 10"
+                    class="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-primary-500 focus:border-primary-500">
+            </div>
+            <div class="w-36">
+                <label class="block text-sm font-medium text-gray-700 mb-1">AI cost ≥ ($)</label>
+                <input type="number" name="ai_cost_min" min="0" step="0.01" value="{{ request('ai_cost_min') }}" placeholder="e.g. 1.00"
+                    class="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-primary-500 focus:border-primary-500">
+            </div>
+            @endif
             <div class="flex gap-2">
                 <button type="submit" class="px-4 py-2 bg-primary-600 text-white rounded-lg hover:bg-primary-700 transition-colors">
                     <i class="fas fa-search mr-2"></i>Filter
@@ -152,6 +172,9 @@
                         <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Duration</th>
                         <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Status</th>
                         <th class="px-6 py-3 text-center text-xs font-medium text-gray-500 uppercase tracking-wider">Devices</th>
+                        @if($aiInstalled)
+                        <th class="px-6 py-3 text-right text-xs font-medium text-gray-500 uppercase tracking-wider" title="AI requests and estimated cost of this account ({{ ['month' => 'this month', 'last_month' => 'last month', 'all' => 'all time'][$aiPeriod] }})">AI usage</th>
+                        @endif
                         <th class="px-6 py-3 text-right text-xs font-medium text-gray-500 uppercase tracking-wider">Actions</th>
                     </tr>
                 </thead>
@@ -282,6 +305,16 @@
                                 <i class="fas fa-laptop mr-1.5"></i>{{ $devUsed }} / {{ $devLimit }}
                             </button>
                         </td>
+                        @if($aiInstalled)
+                        <td class="px-6 py-4 whitespace-nowrap text-right" data-testid="ai-usage">
+                            @if((int) $subscription->ai_requests > 0)
+                                <div class="text-sm font-semibold text-gray-900">${{ number_format((float) $subscription->ai_cost, 2) }}</div>
+                                <div class="text-xs text-gray-500">{{ number_format((int) $subscription->ai_requests) }} {{ (int) $subscription->ai_requests === 1 ? 'request' : 'requests' }}</div>
+                            @else
+                                <span class="text-xs text-gray-400">—</span>
+                            @endif
+                        </td>
+                        @endif
                         <td class="px-6 py-4 whitespace-nowrap text-right text-sm font-medium">
                             @if($subscription->is_giveaway)
                                 <button onclick="openViewModal({{ $subscription->id }}, 'giveaway')" class="text-amber-500 hover:text-amber-700 mr-3" title="Giveaway congratulations">
@@ -306,7 +339,7 @@
                     </tr>
                     @empty
                     <tr>
-                        <td colspan="7" class="px-6 py-12 text-center">
+                        <td colspan="{{ $aiInstalled ? 8 : 7 }}" class="px-6 py-12 text-center">
                             <div class="flex flex-col items-center">
                                 <div class="bg-gray-100 rounded-full p-4 mb-4">
                                     <i class="fas fa-credit-card text-gray-400 text-3xl"></i>

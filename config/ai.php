@@ -121,6 +121,8 @@ return [
         // OFF unless a package explicitly sets gmail_sending_enabled = 1/true (Phase 3.1)
         'gmail_sending_enabled' => false,
         'email_sends_daily' => 20,
+        // How many Gmail accounts one user / Resend accounts one business may connect (1-5)
+        'gmail_accounts_limit' => 1,
         // Phase 4: OFF unless a package explicitly enables them (no silent upgrades)
         'email_tracking_enabled' => false,
         'email_analytics_enabled' => false,
@@ -133,6 +135,7 @@ return [
         'resend_emails_monthly' => 0,
         'resend_contacts_limit' => 0,
         'resend_campaigns_monthly' => 0,
+        'resend_accounts_limit' => 1,
     ],
 
     // AI feature name (as logged) => package feature key holding its monthly quota.

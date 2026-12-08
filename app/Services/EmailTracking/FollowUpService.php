@@ -102,6 +102,8 @@ class FollowUpService
      */
     public function autoScheduleAfterSend(OutboundEmail $email): ?EmailFollowUp
     {
+        $this->completeLinkedFollowUp($email);
+
         $days = (int) config('email_tracking.auto_follow_up_days', 3);
         if ($days <= 0 || $email->campaign_id || $email->status !== OutboundEmail::STATUS_SENT) {
             return null;
@@ -144,6 +146,20 @@ class FollowUpService
         $contact = $email->marketing_contact_id ? MarketingContact::find($email->marketing_contact_id) : null;
 
         return $contact ? $this->scheduleForContact($sender, $contact, $due, $notes, $email)['follow_up'] : null;
+    }
+
+    /** The email was written from a follow-up reminder ("Send follow-up"): that reminder is done. */
+    public function completeLinkedFollowUp(OutboundEmail $email): void
+    {
+        if ($email->status !== OutboundEmail::STATUS_SENT || !$email->draft_id) {
+            return;
+        }
+        $followUpId = (int) ($email->draft?->evidence_snapshot['follow_up_id'] ?? 0);
+        $followUp = $followUpId ? EmailFollowUp::where('owner_user_id', $email->owner_user_id)->open()->find($followUpId) : null;
+        $sender = $followUp ? User::find($email->user_id) : null;
+        if ($followUp && $sender) {
+            $this->complete($sender, $followUp, 'Follow-up email sent: "' . mb_substr((string) $email->subject, 0, 150) . '"');
+        }
     }
 
     /** Cancel open reminders for whoever received $email (lead or contact), e.g. after a bounce. */

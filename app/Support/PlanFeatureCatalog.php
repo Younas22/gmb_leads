@@ -41,6 +41,7 @@ final class PlanFeatureCatalog
 
         'gmail_sending_enabled' => ['Send from Gmail', 'Send approved emails from your own Gmail account', 'bool', '', 'email'],
         'email_sends_daily' => ['Gmail Emails per Day', 'One-to-one emails sent from your Gmail', 'value', '/day', 'email'],
+        'gmail_accounts_limit' => ['Gmail Accounts', 'Gmail accounts each user can connect (max 5)', 'value', '', 'email'],
         'email_tracking_enabled' => ['Link Click Tracking', 'See which links your leads opened', 'bool', '', 'email'],
         'email_analytics_enabled' => ['Email Analytics', 'Delivery, replies and results in one dashboard', 'bool', '', 'email'],
         'email_followups_enabled' => ['Follow-up Reminders', 'Never forget to follow up with a lead', 'bool', '', 'email'],
@@ -48,6 +49,7 @@ final class PlanFeatureCatalog
         'resend_connection_enabled' => ['Business Email Connection', 'Connect your own business email domain', 'bool', '', 'resend'],
         'resend_single_sending_enabled' => ['Send from Business Email', 'One-to-one emails from your own business domain', 'bool', '', 'resend'],
         'resend_campaigns_enabled' => ['Email Campaigns', 'Campaigns to your opted-in contacts and lead folders', 'bool', '', 'resend'],
+        'resend_accounts_limit' => ['Business Email Accounts', 'Resend accounts you can connect (max 5)', 'value', '', 'resend'],
         'resend_emails_daily' => ['Business Emails per Day', 'One-to-one emails sent from your business email', 'value', '/day', 'resend'],
         'resend_emails_monthly' => ['Business Emails per Month', 'Emails sent from your business email', 'value', '/month', 'resend'],
         'resend_contacts_limit' => ['Opted-in Contacts', 'Contacts you can keep for campaigns', 'value', '', 'resend'],

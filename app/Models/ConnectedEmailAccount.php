@@ -20,6 +20,7 @@ class ConnectedEmailAccount extends Model
     protected $hidden = ['access_token', 'refresh_token'];
 
     protected $casts = [
+        'is_default' => 'boolean',
         'access_token' => 'encrypted',
         'refresh_token' => 'encrypted',
         'scopes' => 'array',

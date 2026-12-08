@@ -26,13 +26,28 @@ class ResendConnectionService
         return new ResendClient((string) $integration->api_key);
     }
 
+    /** Used when a sender or campaign does not say which account (e.g. settings pages). */
+    public static function makeDefault(ResendIntegration $integration): void
+    {
+        if (!\App\Support\EmailAccountLimits::installed()) {
+            return;
+        }
+        ResendIntegration::where('owner_user_id', $integration->owner_user_id)->where('id', '!=', $integration->id)->update(['is_default' => false]);
+        $integration->forceFill(['is_default' => true])->save();
+    }
+
     public static function validKeyFormat(string $key): bool
     {
         return (bool) preg_match('/^re_[A-Za-z0-9_\-]{8,200}$/', $key);
     }
 
-    /** @return array{integration: ?ResendIntegration, problem: ?string, account_changed: bool} */
-    public function connect(User $user, string $key): array
+    /**
+     * Connect a key. $target = replace the key of that account (rotation); without it the key is
+     * added as a new account, unless it belongs to a Resend account that is already connected.
+     *
+     * @return array{integration: ?ResendIntegration, problem: ?string, account_changed: bool}
+     */
+    public function connect(User $user, string $key, ?ResendIntegration $target = null, ?string $label = null): array
     {
         $key = trim($key);
         if (!self::validKeyFormat($key)) {
@@ -46,19 +61,40 @@ class ResendConnectionService
         }
 
         $owner = $user->getAccountOwner();
-        $integration = ResendIntegration::forOwner($owner);
+        $newIds = array_column($remote, 'id');
+        $integration = $target;
+        if (!$integration && !\App\Support\EmailAccountLimits::installed()) {
+            $integration = ResendIntegration::forOwner($owner); // before the migration: one account, replaced
+        }
+        if (!$integration) {
+            $connected = ResendIntegration::connectedFor($owner);
+            // The same Resend account again (shares a domain): update that one instead of adding a copy
+            $integration = $newIds === [] ? null : $connected->first(fn (ResendIntegration $i) => array_intersect($i->domains()->pluck('provider_domain_id')->all(), $newIds) !== []);
+            if (!$integration) {
+                $limit = \App\Support\EmailAccountLimits::resend($user);
+                if ($connected->count() >= $limit && $limit === 1) {
+                    $integration = $connected->first(); // 1-account plan: the new key replaces the old one
+                } elseif ($connected->count() >= $limit) {
+                    return ['integration' => null, 'problem' => "Your plan allows {$limit} Resend account" . ($limit === 1 ? '' : 's') . '. Disconnect one first, or replace its key.', 'account_changed' => false];
+                }
+                // Reuse a disconnected row (keeps its history) or start a new one
+                $integration ??= ResendIntegration::where('owner_user_id', $owner->id)->where('status', ResendIntegration::DISCONNECTED)->orderBy('id')->first();
+            }
+        }
 
         // Rotation to a key from a DIFFERENT Resend account: domains, senders and the
         // webhook belong to the old account and must be set up again.
         $knownIds = $integration ? $integration->domains()->pluck('provider_domain_id')->all() : [];
-        $newIds = array_column($remote, 'id');
         $accountChanged = $integration && $knownIds !== [] && array_intersect($knownIds, $newIds) === [];
 
-        $integration = DB::transaction(function () use ($owner, $user, $integration, $key, $accountChanged) {
+        $integration = DB::transaction(function () use ($owner, $user, $integration, $key, $accountChanged, $label) {
             $integration ??= new ResendIntegration(['owner_user_id' => $owner->id]);
             if ($accountChanged) {
                 $integration->domains()->delete(); // senders cascade
                 $integration->webhook?->forceFill(['provider_webhook_id' => null, 'signing_secret' => null, 'status' => ResendWebhookConfig::NEEDS_SETUP])->save();
+            }
+            if ($label !== null && trim($label) !== '') {
+                $integration->label = mb_substr(trim($label), 0, 60);
             }
             $integration->forceFill([
                 'api_key' => $key,
@@ -71,6 +107,12 @@ class ResendConnectionService
                 'connected_at' => $integration->connected_at ?? now(),
                 'connected_by_user_id' => $user->id,
             ])->save();
+
+            // The first connected account becomes the default
+            if (\App\Support\EmailAccountLimits::installed()
+                && !ResendIntegration::connectedFor($owner)->where('id', '!=', $integration->id)->contains('is_default', true)) {
+                self::makeDefault($integration);
+            }
 
             return $integration;
         });
@@ -136,6 +178,13 @@ class ResendConnectionService
                 ->update(['status' => OutboundEmail::STATUS_CANCELLED, 'cancelled_at' => now(), 'draft_lock' => null, 'updated_at' => now()]);
             $webhook?->forceFill(['provider_webhook_id' => null, 'signing_secret' => null, 'status' => ResendWebhookConfig::NEEDS_SETUP])->save();
             $integration->forceFill(['api_key' => null, 'status' => ResendIntegration::DISCONNECTED, 'last_error' => null])->save();
+            // The default one was removed: the next connected account becomes the default
+            if (\App\Support\EmailAccountLimits::installed() && $integration->is_default) {
+                $integration->forceFill(['is_default' => false])->save();
+                if ($next = ResendIntegration::connectedFor($integration->owner)->first()) {
+                    self::makeDefault($next);
+                }
+            }
         });
 
         EmailAuditLog::record($integration->owner_user_id, $user->id, 'resend_disconnected');

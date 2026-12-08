@@ -10,7 +10,7 @@
             <span class="ui-head-icon"><i class="fas fa-bell"></i></span>
             <div class="min-w-0">
                 <h1 class="ui-title">Follow-ups</h1>
-                <p class="ui-sub">A timely follow-up is often what wins the deal. These are reminders only: nothing is sent automatically. Add one from an email's or a lead's page in Email Analytics.</p>
+                <p class="ui-sub">A timely follow-up is often what wins the deal. Click "Send follow-up" to write the email with AI or a template, then review and send it. Nothing is sent automatically. Reminders are added 3 days after each email you send, or by hand from Email Analytics.</p>
             </div>
         </div>
     </div>
@@ -31,7 +31,10 @@
                             @if($f->email)<div class="text-[11.5px] text-slate-500 break-words">Re: {{ $f->email->subject }}</div>@endif
                             @if($f->notes)<div class="text-[11.5px] text-slate-600 mt-0.5 break-words">{{ $f->notes }}</div>@endif
                         </div>
-                        <div class="flex items-center gap-1.5 flex-shrink-0">
+                        <div class="flex flex-wrap items-center gap-1.5 flex-shrink-0">
+                            @if($f->saved_lead_id)
+                                <a href="{{ route('user.email-follow-ups.compose', $f->id) }}" class="ui-btn ui-sm !bg-orange-500 hover:!bg-orange-600 !text-white !border-orange-500" data-testid="send-follow-up"><i class="fas fa-reply"></i> Send follow-up</a>
+                            @endif
                             <form method="POST" action="{{ route('user.email-follow-ups.complete', $f->id) }}" class="flex items-center gap-1.5">@csrf
                                 <input type="text" name="notes" maxlength="1000" placeholder="Outcome (optional)" aria-label="Outcome" class="ui-field ui-sm !w-40">
                                 <button class="ui-btn ui-sm"><i class="fas fa-check"></i> Mark done</button>

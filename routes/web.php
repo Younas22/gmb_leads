@@ -331,6 +331,7 @@ Route::middleware(['web', 'auth'])->group(function () {
                         Route::post('/google/connect', [$g, 'connect'])->middleware('throttle:ai-outreach-write')->name('connect');
                         Route::get('/google/callback', [$g, 'callback'])->name('callback');
                         Route::post('/google/disconnect', [$g, 'disconnect'])->name('disconnect');
+                        Route::post('/google/default', [$g, 'setDefault'])->name('default');
                         Route::post('/suppressions', [$g, 'addSuppression'])->name('suppressions.store');
                         Route::delete('/suppressions/{suppression}', [$g, 'removeSuppression'])->whereNumber('suppression')->name('suppressions.destroy');
 
@@ -352,6 +353,8 @@ Route::middleware(['web', 'auth'])->group(function () {
                         Route::post('/connect', [$s, 'connect'])->middleware('throttle:ai-outreach-write')->name('connect');
                         Route::post('/check', [$s, 'check'])->middleware('throttle:ai-outreach-write')->name('check');
                         Route::post('/disconnect', [$s, 'disconnect'])->name('disconnect');
+                        Route::post('/default', [$s, 'setDefault'])->name('default');
+                        Route::put('/rename', [$s, 'rename'])->name('rename');
                         Route::post('/domains', [$s, 'addDomain'])->middleware('throttle:ai-outreach-write')->name('domains.store');
                         Route::post('/domains/{domain}/verify', [$s, 'verifyDomain'])->whereNumber('domain')->middleware('throttle:ai-outreach-write')->name('domains.verify');
                         Route::post('/domains/{domain}/refresh', [$s, 'refreshDomain'])->whereNumber('domain')->middleware('throttle:ai-outreach-write')->name('domains.refresh');
@@ -427,6 +430,12 @@ Route::middleware(['web', 'auth'])->group(function () {
                         Route::post('/', [$f, 'store'])->name('store');
                         Route::post('/{followUp}/complete', [$f, 'complete'])->whereNumber('followUp')->name('complete');
                         Route::post('/{followUp}/cancel', [$f, 'cancel'])->whereNumber('followUp')->name('cancel');
+
+                        // "Send follow-up": write it (AI or template), approve, then send via Gmail / Resend
+                        $fd = App\Http\Controllers\EmailTracking\FollowUpDraftController::class;
+                        Route::get('/{followUp}/compose', [$fd, 'show'])->whereNumber('followUp')->name('compose');
+                        Route::post('/{followUp}/compose', [$fd, 'write'])->whereNumber('followUp')->middleware('throttle:ai-outreach-write')->name('compose.write');
+                        Route::put('/{followUp}/compose', [$fd, 'save'])->whereNumber('followUp')->name('compose.save');
                     });
 
                 // API Keys

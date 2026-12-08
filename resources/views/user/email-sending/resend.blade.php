@@ -20,6 +20,37 @@
         <div class="bg-amber-50 border border-amber-200 rounded-xl px-4 py-3 text-sm text-amber-800">Only the account owner can connect Resend or change domains, senders and the webhook.</div>
     @endunless
 
+    {{-- Several Resend accounts (up to the plan limit): pick one to manage its domains, senders and webhook --}}
+    @if($integrations->isNotEmpty())
+        <section class="bg-white border border-gray-200 rounded-2xl p-4" data-testid="resend-accounts">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+                <h2 class="text-sm font-semibold text-gray-900">Resend accounts <span class="text-gray-500 font-normal" data-testid="resend-count">{{ $integrations->count() }} / {{ $accountLimit }}</span></h2>
+                @if($canManage && $integrations->count() < $accountLimit)
+                    <button type="button" class="text-sm font-semibold px-3 py-1.5 rounded-lg border border-orange-300 text-orange-700 bg-orange-50 hover:bg-orange-100" onclick="document.getElementById('add-resend-account').classList.toggle('hidden')" data-testid="resend-add"><i class="fas fa-plus mr-1"></i> Add another account</button>
+                @endif
+            </div>
+            <div class="mt-3 flex flex-wrap gap-2">
+                @foreach($integrations as $acc)
+                    <a href="{{ route('user.email-sending.resend.show', ['account' => $acc->id]) }}" class="inline-flex items-center gap-1.5 text-sm px-3 py-1.5 rounded-lg border {{ $integration && $acc->id === $integration->id ? 'border-orange-500 bg-orange-50 text-orange-800 font-semibold' : 'border-gray-200 text-gray-700 hover:bg-gray-50' }}">
+                        <span class="w-2 h-2 rounded-full {{ $acc->status === 'active' ? 'bg-green-500' : 'bg-red-500' }}"></span>
+                        {{ $acc->displayName() }}
+                        @if($acc->is_default)<span class="text-[10.5px] font-semibold px-1.5 py-0.5 rounded bg-orange-100 text-orange-700">Default</span>@endif
+                    </a>
+                @endforeach
+            </div>
+            @if($canManage && $integrations->count() < $accountLimit)
+                <form method="POST" action="{{ route('user.email-sending.resend.connect') }}" id="add-resend-account" class="{{ $errors->has('api_key') && !old('account') ? '' : 'hidden' }} mt-3 grid grid-cols-1 sm:grid-cols-3 gap-2" autocomplete="off">@csrf
+                    <input type="text" name="label" maxlength="60" placeholder="Name, e.g. Client brand" class="px-3 py-2 border border-gray-300 rounded-lg text-sm">
+                    <input type="password" name="api_key" required maxlength="255" placeholder="re_... (Full access key)" autocomplete="new-password" class="px-3 py-2 border border-gray-300 rounded-lg text-sm font-mono">
+                    <button class="text-sm font-semibold px-4 py-2 rounded-lg bg-orange-500 hover:bg-orange-600 text-white">Connect this account</button>
+                    <p class="sm:col-span-3 text-xs text-gray-500">Each Resend account has its own domains, senders and webhook. When you send, the sender you choose decides which account is used.</p>
+                </form>
+            @elseif($canManage)
+                <p class="mt-2 text-xs text-gray-500">Your plan allows {{ $accountLimit }} Resend account{{ $accountLimit === 1 ? '' : 's' }}.</p>
+            @endif
+        </section>
+    @endif
+
     <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
         {{-- Connection --}}
         <section class="bg-white border border-gray-200 rounded-2xl p-5">
@@ -34,7 +65,20 @@
                     <div class="text-xs text-gray-500">Last verified {{ $integration->last_verified_at?->diffForHumans() ?? 'never' }}</div>
                     @if($integration->last_error)<div class="text-xs text-red-600">{{ $integration->last_error }}</div>@endif
                 </div>
-                <form method="POST" action="{{ route('user.email-sending.resend.check') }}" class="mt-3">@csrf
+                @if($canManage)
+                    <form method="POST" action="{{ route('user.email-sending.resend.rename') }}" class="mt-3 flex gap-2">@csrf @method('PUT')
+                        <input type="hidden" name="account" value="{{ $integration->id }}">
+                        <input type="text" name="label" maxlength="60" value="{{ $integration->label }}" placeholder="Name this account" aria-label="Account name" class="flex-1 min-w-0 px-3 py-1.5 border border-gray-300 rounded-lg text-sm">
+                        <button class="text-xs px-3 py-1.5 rounded-lg border border-gray-300 text-gray-700 hover:bg-gray-50">Save name</button>
+                    </form>
+                    @if($integrations->count() > 1 && !$integration->is_default)
+                        <form method="POST" action="{{ route('user.email-sending.resend.default') }}" class="mt-2">@csrf
+                            <input type="hidden" name="account" value="{{ $integration->id }}">
+                            <button class="w-full text-xs px-3 py-1.5 rounded-lg border border-gray-300 text-gray-700 hover:bg-gray-50" data-testid="resend-make-default"><i class="fas fa-star mr-1"></i> Make default account</button>
+                        </form>
+                    @endif
+                @endif
+                <form method="POST" action="{{ route('user.email-sending.resend.check') }}" class="mt-3">@csrf<input type="hidden" name="account" value="{{ $integration?->id }}">
                     <button class="w-full text-sm px-4 py-2 rounded-lg border border-gray-300 text-gray-700 hover:bg-gray-50"><i class="fas fa-stethoscope mr-1"></i> Check connection</button>
                 </form>
             @else
@@ -42,7 +86,7 @@
             @endif
 
             @if($canManage)
-                <form method="POST" action="{{ route('user.email-sending.resend.connect') }}" class="mt-4 space-y-2" autocomplete="off">@csrf
+                <form method="POST" action="{{ route('user.email-sending.resend.connect') }}" class="mt-4 space-y-2" autocomplete="off">@csrf @if($connected)<input type="hidden" name="account" value="{{ $integration->id }}">@endif
                     <label for="api_key" class="block text-xs font-medium text-gray-600">{{ $connected ? 'Replace key' : 'Resend API key' }}</label>
                     <input id="api_key" type="password" name="api_key" required maxlength="255" placeholder="re_..." autocomplete="new-password"
                            class="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm font-mono focus:outline-none focus:ring-2 focus:ring-orange-200 focus:border-orange-500">
@@ -51,7 +95,7 @@
                     <button class="w-full text-sm font-semibold px-4 py-2 rounded-lg bg-orange-500 hover:bg-orange-600 text-white">{{ $connected ? 'Replace key' : 'Connect Resend' }}</button>
                 </form>
                 @if($connected)
-                    <form method="POST" action="{{ route('user.email-sending.resend.disconnect') }}" class="mt-3" onsubmit="return confirm('Disconnect Resend? The API key is deleted from CustomerNearMe and pending Resend emails are cancelled.');">@csrf
+                    <form method="POST" action="{{ route('user.email-sending.resend.disconnect') }}" class="mt-3" onsubmit="return confirm('Disconnect Resend? The API key is deleted from CustomerNearMe and pending Resend emails are cancelled.');">@csrf<input type="hidden" name="account" value="{{ $integration?->id }}">
                         <button class="w-full text-sm px-4 py-2 rounded-lg border border-gray-300 text-red-600 hover:bg-red-50"><i class="fas fa-unlink mr-1"></i> Disconnect</button>
                     </form>
                 @endif
@@ -122,7 +166,7 @@
                 @endforelse
 
                 @if($canManage)
-                    <form method="POST" action="{{ route('user.email-sending.resend.domains.store') }}" class="flex flex-col sm:flex-row gap-2 mt-2">@csrf
+                    <form method="POST" action="{{ route('user.email-sending.resend.domains.store') }}" class="flex flex-col sm:flex-row gap-2 mt-2">@csrf<input type="hidden" name="account" value="{{ $integration?->id }}">
                         <input name="domain" required maxlength="253" placeholder="mail.yourcompany.com" value="{{ old('domain') }}" class="flex-1 px-3 py-2 border border-gray-300 rounded-lg text-sm">
                         <select name="region" class="px-3 py-2 border border-gray-300 rounded-lg text-sm bg-white">
                             @foreach(\App\Services\Resend\ResendDomainService::REGIONS as $r)<option value="{{ $r }}">{{ $r }}</option>@endforeach
@@ -197,7 +241,7 @@
                 <div class="text-xs text-gray-600">Verified: {{ $webhook->verified_count }} · Rejected: {{ $webhook->rejected_count }}@if($webhook->last_failure_at) · last rejection {{ $webhook->last_failure_at->diffForHumans() }} ({{ str_replace('_', ' ', $webhook->last_failure_reason) }})@endif</div>
             </div>
             @if($canManage)
-                <form method="POST" action="{{ route('user.email-sending.resend.webhook.create') }}" class="mt-4 space-y-2">@csrf
+                <form method="POST" action="{{ route('user.email-sending.resend.webhook.create') }}" class="mt-4 space-y-2">@csrf<input type="hidden" name="account" value="{{ $integration?->id }}">
                     <label class="flex items-start gap-2 text-xs text-gray-700"><input type="checkbox" name="confirm" value="1" required class="mt-0.5"> Create (or replace) the CustomerNearMe webhook in my Resend account</label>
                     <button class="text-sm font-semibold px-4 py-2 rounded-lg bg-orange-500 hover:bg-orange-600 text-white">Set up automatically</button>
                 </form>
@@ -210,7 +254,7 @@
                         <li>Events: email.sent, email.delivered, email.delivery_delayed, email.bounced, email.complained, email.failed, email.suppressed, email.opened, email.clicked, contact.updated, domain.updated.</li>
                         <li>Copy the signing secret (starts with <span class="font-mono">whsec_</span>) and paste it here.</li>
                     </ol>
-                    <form method="POST" action="{{ route('user.email-sending.resend.webhook.secret') }}" class="mt-2 flex gap-2" autocomplete="off">@csrf @method('PUT')
+                    <form method="POST" action="{{ route('user.email-sending.resend.webhook.secret') }}" class="mt-2 flex gap-2" autocomplete="off">@csrf<input type="hidden" name="account" value="{{ $integration?->id }}"> @method('PUT')
                         <input type="password" name="signing_secret" required maxlength="255" placeholder="whsec_..." autocomplete="new-password" class="flex-1 px-3 py-2 border border-gray-300 rounded-lg font-mono">
                         <button class="px-3 py-2 rounded-lg border border-gray-300 hover:bg-gray-50">Save secret</button>
                     </form>
@@ -238,7 +282,7 @@
             <p>Every email still includes your postal address and an unsubscribe link, the do-not-email list is always respected, and your Resend daily and monthly limits apply. Outreach rules depend on where recipients are (for example the EU or UK); check what applies to you.</p>
         </div>
         @if($canManage)
-            <form method="POST" action="{{ route('user.email-sending.resend.lead-outreach') }}" class="mt-3 space-y-2">@csrf @method('PUT')
+            <form method="POST" action="{{ route('user.email-sending.resend.lead-outreach') }}" class="mt-3 space-y-2">@csrf<input type="hidden" name="account" value="{{ $integration?->id }}"> @method('PUT')
                 @if($integration->allowsLeadOutreach())
                     <input type="hidden" name="enabled" value="0">
                     <button class="text-sm font-medium px-4 py-2 rounded-lg border border-gray-300 text-gray-800 hover:bg-gray-50">Switch off (opted-in contacts only)</button>

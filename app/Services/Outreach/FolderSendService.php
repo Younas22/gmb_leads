@@ -81,8 +81,8 @@ class FolderSendService
                 $problems[] = 'Connect your Gmail account first (Email Sending → Gmail).';
             }
         } elseif ($provider === 'resend') {
-            $integration = ResendIntegration::forOwner($owner);
-            $sender = $senderId ? ResendSender::where('owner_user_id', $owner->id)->with('domain')->find($senderId) : null;
+            $sender = $senderId ? ResendSender::where('owner_user_id', $owner->id)->with('domain.integration')->find($senderId) : null;
+            $integration = ResendIntegration::forSender($sender, $owner);
             if (!PlanFeatures::enabled($user, 'resend_single_sending_enabled')) {
                 $problems[] = 'Your plan does not include sending through Resend.';
             }
@@ -103,7 +103,7 @@ class FolderSendService
      * Every lead of the folder with its own draft and whether it can be sent.
      * @return list<array{lead: \App\Models\SavedLead, draft: ?AiEmailDraft, recipient: string, ready: bool, reason: ?string, needs_approval: bool}>
      */
-    public function plan(User $user, LeadFolder $folder, string $provider, string $message = self::MESSAGE_AI): array
+    public function plan(User $user, LeadFolder $folder, string $provider, string $message = self::MESSAGE_AI, ?int $senderId = null): array
     {
         $custom = $message === self::MESSAGE_CUSTOM;
         $owner = $user->getAccountOwner();
@@ -111,7 +111,8 @@ class FolderSendService
         $leads = $folder->leads()->whereIn('saved_leads.user_id', $allowedUserIds)->orderBy('saved_leads.id')->limit(self::MAX_LEADS)->get();
         $drafts = AiEmailDraft::where('owner_user_id', $owner->id)->where('is_current', true)
             ->whereIn('saved_lead_id', $leads->pluck('id'))->get()->keyBy('saved_lead_id');
-        $integration = ResendIntegration::forOwner($owner);
+        // Lead outreach is allowed per Resend account: use the chosen sender's account
+        $integration = ResendIntegration::forSender($senderId ? ResendSender::where('owner_user_id', $owner->id)->with('domain.integration')->find($senderId) : null, $owner);
 
         $rows = [];
         foreach ($leads as $lead) {
@@ -152,7 +153,7 @@ class FolderSendService
     public function start(User $user, LeadFolder $folder, string $provider, ?int $senderId, int $intervalMinutes, ?array $custom = null): LeadFolderSend
     {
         $owner = $user->getAccountOwner();
-        $rows = $this->plan($user, $folder, $provider, $custom ? self::MESSAGE_CUSTOM : self::MESSAGE_AI);
+        $rows = $this->plan($user, $folder, $provider, $custom ? self::MESSAGE_CUSTOM : self::MESSAGE_AI, $senderId);
 
         return DB::transaction(function () use ($user, $owner, $folder, $provider, $senderId, $intervalMinutes, $rows, $custom) {
             $send = LeadFolderSend::create([

@@ -51,8 +51,9 @@ class ResendSendService
     public function preview(User $user, AiEmailDraft $draft, ?int $senderId = null, ?string $recipient = null): array
     {
         $owner = $user->getAccountOwner();
-        $integration = ResendIntegration::forOwner($owner);
         $sender = $this->sender($user, $senderId);
+        // Each sender's domain belongs to one of the business's Resend accounts
+        $integration = ResendIntegration::forSender($sender, $owner);
         $recipient = trim((string) ($recipient ?? $draft->lead?->email ?? ''));
         $contact = $recipient !== '' ? $this->contactFor($user, $recipient) : null;
         $profile = UserSalesProfile::where('owner_user_id', $owner->id)->first();

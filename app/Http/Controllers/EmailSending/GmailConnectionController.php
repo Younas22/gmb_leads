@@ -10,6 +10,7 @@ use App\Models\OutboundEmail;
 use App\Services\Gmail\GmailException;
 use App\Services\Gmail\GmailOAuth;
 use App\Services\Gmail\OutboundEmailService;
+use App\Support\EmailAccountLimits;
 use Illuminate\Http\Request;
 use Illuminate\Support\Str;
 
@@ -47,6 +48,10 @@ class GmailConnectionController extends Controller
 
         return view('user.email-sending.index', [
             'account' => $this->emails->account($user),
+            'accounts' => $this->emails->accounts($user),
+            'accountLimit' => EmailAccountLimits::gmail($user),
+            // A connection that expired: shown with a "Reconnect" button
+            'expired' => ConnectedEmailAccount::where('user_id', $user->id)->where('status', ConnectedEmailAccount::STATUS_NEEDS_RECONNECT)->get(),
             'configured' => $this->oauth->isConfigured(),
             'history' => $history,
             'suppressions' => EmailSuppression::where('owner_user_id', $owner->id)->latest('id')->limit(200)->get(),
@@ -64,6 +69,14 @@ class GmailConnectionController extends Controller
     {
         if (!$this->oauth->isConfigured()) {
             return redirect()->route('user.email-sending.index')->with('error', 'Gmail sending is not configured on this server.');
+        }
+
+        // A new mailbox needs a free slot (checked again after Google answers). Expired accounts
+        // may be reconnected, and on a 1-account plan connecting another Gmail replaces the old one.
+        $limit = EmailAccountLimits::gmail($request->user());
+        $active = $this->emails->accounts($request->user())->where('status', ConnectedEmailAccount::STATUS_ACTIVE)->count();
+        if (!$request->filled('account_id') && $limit > 1 && $active >= $limit) {
+            return redirect()->route('user.email-sending.index')->with('error', $this->limitMessage($request));
         }
 
         $state = Str::random(48);
@@ -131,23 +144,36 @@ class GmailConnectionController extends Controller
             return $back->with('error', 'This Gmail account is already connected to another CustomerNearMe user. Disconnect it there first, or choose a different Gmail account.');
         }
 
-        $existing = ConnectedEmailAccount::where('user_id', $user->id)->first();
-        $sameMailbox = $existing && $existing->google_sub === $result['sub'];
+        // Several Gmail accounts per user: the same mailbox again updates its row, a new one needs a free slot
+        $mine = ConnectedEmailAccount::where('user_id', $user->id)->get();
+        $existing = $mine->firstWhere('google_sub', $result['sub']);
+        if (!$existing && !EmailAccountLimits::installed()) {
+            $existing = $mine->first(); // before the migration: one row per user, replaced
+        }
         // Reuse a stored refresh token only if it is still healthy (never after a revoke)
         $refresh = $result['refresh_token']
-            ?? ($sameMailbox && $existing->status === ConnectedEmailAccount::STATUS_ACTIVE ? $existing->refresh_token : null);
+            ?? ($existing && $existing->status === ConnectedEmailAccount::STATUS_ACTIVE ? $existing->refresh_token : null);
         if (!$refresh) {
             return $back->with('error', 'Google did not return a long-term token. Please remove CustomerNearMe from your Google account permissions and connect again.');
         }
 
-        if ($existing && !$sameMailbox) {
-            // Switched to a different Gmail: queued emails were confirmed for the old address
+        $connected = $mine->where('status', '!=', ConnectedEmailAccount::STATUS_DISCONNECTED);
+        $isNew = !$existing || $existing->status === ConnectedEmailAccount::STATUS_DISCONNECTED;
+        $limit = EmailAccountLimits::gmail($user);
+        if ($isNew && $connected->count() >= $limit) {
+            if ($limit > 1) {
+                return $back->with('error', $this->limitMessage($request));
+            }
+            // 1-account plan: the new Gmail replaces the old one. Queued emails were confirmed
+            // for the old address, so they are cancelled.
+            $existing = $connected->first();
             OutboundEmail::where('connected_account_id', $existing->id)
                 ->where('status', OutboundEmail::STATUS_PENDING)
                 ->update(['status' => OutboundEmail::STATUS_CANCELLED, 'cancelled_at' => now(), 'draft_lock' => null, 'updated_at' => now()]);
         }
 
-        ConnectedEmailAccount::updateOrCreate(['user_id' => $user->id], [
+        $account = $existing ?? new ConnectedEmailAccount(['user_id' => $user->id]);
+        $account->forceFill([
             'owner_user_id' => $user->getAccountOwner()->id,
             'provider' => 'gmail',
             'email' => $result['email'],
@@ -160,7 +186,12 @@ class GmailConnectionController extends Controller
             'last_error' => null,
             'connected_at' => now(),
             'disconnected_at' => null,
-        ]);
+        ])->save();
+
+        // The first connected mailbox becomes the default
+        if (EmailAccountLimits::installed() && !$connected->where('id', '!=', $account->id)->contains('is_default', true)) {
+            $this->makeDefault($account);
+        }
 
         EmailAuditLog::record($user->getAccountOwner()->id, $user->id, 'gmail_connected', null, ['email' => $result['email']]);
 
@@ -170,7 +201,9 @@ class GmailConnectionController extends Controller
     public function disconnect(Request $request)
     {
         $user = $request->user();
-        $account = $this->emails->account($user);
+        $account = $request->filled('account_id')
+            ? ConnectedEmailAccount::where('user_id', $user->id)->find((int) $request->input('account_id'))
+            : $this->emails->account($user);
 
         if (!$account || $account->status === ConnectedEmailAccount::STATUS_DISCONNECTED) {
             return back()->with('error', 'No Gmail account is connected.');
@@ -193,9 +226,45 @@ class GmailConnectionController extends Controller
 
         EmailAuditLog::record($account->owner_user_id, $user->id, 'gmail_disconnected', null, ['revoked_at_google' => $revoked]);
 
+        // The default one was removed: the next connected mailbox becomes the default
+        if (EmailAccountLimits::installed() && $account->is_default) {
+            $account->forceFill(['is_default' => false])->save();
+            if ($next = $this->emails->accounts($user)->first()) {
+                $this->makeDefault($next);
+            }
+        }
+
         return back()->with('success', $revoked
             ? 'Gmail disconnected and access revoked.'
             : 'Gmail disconnected. We could not confirm the revoke with Google; you can also remove access at myaccount.google.com/permissions.');
+    }
+
+    /** Send from this Gmail unless another one is picked in the send window. */
+    public function setDefault(Request $request)
+    {
+        $data = $request->validate(['account_id' => ['required', 'integer']]);
+        $account = ConnectedEmailAccount::where('user_id', $request->user()->id)
+            ->where('status', '!=', ConnectedEmailAccount::STATUS_DISCONNECTED)->findOrFail($data['account_id']);
+        $this->makeDefault($account);
+
+        return back()->with('success', $account->email . ' is now your default Gmail.');
+    }
+
+    private function makeDefault(ConnectedEmailAccount $account): void
+    {
+        if (!EmailAccountLimits::installed()) {
+            return;
+        }
+        ConnectedEmailAccount::where('user_id', $account->user_id)->where('id', '!=', $account->id)->update(['is_default' => false]);
+        $account->forceFill(['is_default' => true])->save();
+    }
+
+    private function limitMessage(Request $request): string
+    {
+        $limit = EmailAccountLimits::gmail($request->user());
+
+        return "Your plan allows {$limit} Gmail account" . ($limit === 1 ? '' : 's') . '. Disconnect one first'
+            . ($limit < EmailAccountLimits::MAX ? ', or ask us for a plan with more accounts.' : '.');
     }
 
     public function addSuppression(Request $request)

@@ -24,13 +24,15 @@ class OutboundEmailController extends Controller
             'idempotency_key' => ['required', 'string', 'regex:/^[A-Za-z0-9\-]{20,64}$/'],
             // What the review screen showed about link tracking (must match at send time)
             'tracking_shown' => ['nullable', 'in:0,1'],
+            // Which of the user's Gmail accounts to send from (empty = the default one)
+            'connected_account_id' => ['nullable', 'integer'],
         ], ['confirm.accepted' => 'Please confirm that you reviewed the email before sending.']);
 
         $model = AiEmailDraft::ownedBy($request->user()->getAccountOwner())->with('lead')->findOrFail($draft);
         Gate::authorize('update', $model);
 
         $trackingShown = isset($data['tracking_shown']) ? $data['tracking_shown'] === '1' : null;
-        $result = $this->emails->queue($request->user(), $model, trim($data['recipient']), $data['idempotency_key'], $trackingShown);
+        $result = $this->emails->queue($request->user(), $model, trim($data['recipient']), $data['idempotency_key'], $trackingShown, isset($data['connected_account_id']) ? (int) $data['connected_account_id'] : null);
 
         if ($result['problems'] !== []) {
             return back()->withErrors(['send' => implode(' ', $result['problems'])])->withInput();

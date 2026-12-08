@@ -45,11 +45,7 @@
             <p class="ui-stat-v">{{ $usage['drafts']['draft'] }} <small>to review</small></p>
             <p class="ui-stat-h">{{ $usage['drafts']['approved'] }} approved</p>
         </div>
-        <div class="ui-stat">
-            <p class="ui-stat-l"><i class="fas fa-coins"></i>Estimated AI cost</p>
-            <p class="ui-stat-v">{{ $usage['estimated_cost_usd'] !== null ? '$' . number_format($usage['estimated_cost_usd'], 2) : '—' }}</p>
-            <p class="ui-stat-h">Estimate from token counts this month</p>
-        </div>
+        {{-- AI cost is shown to admins only (Admin > Subscriptions), not to users --}}
     </div>
 
     @if($batches->isNotEmpty())

@@ -207,6 +207,8 @@ class ResendDomainService
     /** Senders this account may use right now (verified, still present domains only). */
     public static function usableSenders(User $owner)
     {
-        return ResendSender::where('owner_user_id', $owner->id)->with('domain')->get()->filter(fn (ResendSender $s) => $s->canSend())->values();
+        // Senders of every connected Resend account (a disconnected account's senders cannot send)
+        return ResendSender::where('owner_user_id', $owner->id)->with('domain.integration')->get()
+            ->filter(fn (ResendSender $s) => $s->canSend() && $s->domain->integration?->isUsable())->values();
     }
 }

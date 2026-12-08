@@ -51,8 +51,8 @@ class CampaignService
     public function review(User $user, EmailCampaign $campaign): array
     {
         $problems = [];
-        $integration = ResendIntegration::forOwner($user->getAccountOwner());
-        $sender = $campaign->sender()->with('domain')->first();
+        $sender = $campaign->sender()->with('domain.integration')->first();
+        $integration = ResendIntegration::forSender($sender, $user->getAccountOwner());
         $eligible = $this->eligible($campaign)->count();
         $profile = UserSalesProfile::where('owner_user_id', $campaign->owner_user_id)->first();
 
@@ -85,6 +85,7 @@ class CampaignService
                 ->whereIn('email_hash', EmailSuppression::where('owner_user_id', $campaign->owner_user_id)->select('email_hash'))->count(),
             'problems' => $problems,
             'sender' => $sender,
+            'integration' => $integration,
             'subject' => $this->renderer->personalize($campaign->subject, $sample),
             'body' => $this->renderer->personalize($campaign->body, $sample) . "\n\n" . $this->renderer->footer($profile, '[Resend unsubscribe link]'),
             'sample' => $sample,
@@ -109,7 +110,7 @@ class CampaignService
 
         $profile = UserSalesProfile::where('owner_user_id', $campaign->owner_user_id)->first();
         try {
-            ResendConnectionService::client($campaign->integration ?? ResendIntegration::forOwner($user->getAccountOwner()))->sendEmail([
+            ResendConnectionService::client($review['integration'])->sendEmail([
                 'from' => $review['sender']->fromHeader(),
                 'to' => [$user->email],
                 'subject' => '[TEST] ' . $review['subject'],
@@ -169,7 +170,7 @@ class CampaignService
                     'approved_at' => now(),
                     'approved_by_user_id' => $user->id,
                     'scheduled_at' => $scheduleAt,
-                    'resend_integration_id' => ResendIntegration::forOwner($owner)->id,
+                    'resend_integration_id' => $review['integration']->id,
                     'recipient_count' => $contacts->count(),
                     'reserved_quota' => $contacts->count(),
                     'last_error' => null,
@@ -184,7 +185,7 @@ class CampaignService
                         'owner_user_id' => $owner->id,
                         'provider' => OutboundEmail::PROVIDER_RESEND,
                         'user_id' => $user->id,
-                        'resend_integration_id' => ResendIntegration::forOwner($owner)->id,
+                        'resend_integration_id' => $review['integration']->id,
                         'resend_sender_id' => $review['sender']->id,
                         'saved_lead_id' => $contact->saved_lead_id,
                         'campaign_id' => $campaign->id,

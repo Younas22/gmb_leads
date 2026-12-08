@@ -32,13 +32,21 @@ class ResendSettingsController extends Controller
     {
         $user = $request->user();
         $owner = $user->getAccountOwner();
-        $integration = ResendIntegration::forOwner($owner);
+        // Several Resend accounts: the page shows one at a time (?account=id, default first)
+        $integrations = ResendIntegration::connectedFor($owner);
+        $integration = ($request->filled('account') ? $integrations->firstWhere('id', (int) $request->query('account')) : null)
+            ?? ResendIntegration::forOwner($owner);
         $webhook = $integration && $integration->status !== ResendIntegration::DISCONNECTED ? $this->webhooks->config($integration) : null;
 
         return view('user.email-sending.resend', [
             'integration' => $integration,
+            'integrations' => $integrations,
+            'accountLimit' => \App\Support\EmailAccountLimits::resend($user),
             'domains' => $integration ? $integration->domains()->orderByDesc('present')->orderBy('name')->get() : collect(),
-            'senders' => ResendSender::where('owner_user_id', $owner->id)->with('domain')->orderBy('from_email')->get(),
+            // Senders of the account shown (each sender belongs to one account through its domain)
+            'senders' => ResendSender::where('owner_user_id', $owner->id)
+                ->when($integration, fn ($q) => $q->whereIn('domain_id', $integration->domains()->select('id')))
+                ->with('domain')->orderBy('from_email')->get(),
             'webhook' => $webhook,
             'receipts' => $webhook ? ResendWebhookReceipt::where('webhook_config_id', $webhook->id)->latest('id')->limit(10)->get() : collect(),
             'canManage' => !$user->isTeamMember(),
@@ -53,14 +61,21 @@ class ResendSettingsController extends Controller
     public function connect(Request $request)
     {
         $this->owner($request);
-        $data = $request->validate(['api_key' => ['required', 'string', 'max:255']]);
+        $data = $request->validate([
+            'api_key' => ['required', 'string', 'max:255'],
+            'label' => ['nullable', 'string', 'max:60'],
+            'account' => ['nullable', 'integer'], // replace this account's key; empty = add an account
+        ]);
+        $target = !empty($data['account'])
+            ? ResendIntegration::where('owner_user_id', $request->user()->getAccountOwner()->id)->findOrFail($data['account'])
+            : null;
 
-        $result = $this->connections->connect($request->user(), $data['api_key']);
+        $result = $this->connections->connect($request->user(), $data['api_key'], $target, $data['label'] ?? null);
         if ($result['problem']) {
             return back()->withErrors(['api_key' => $result['problem']]);
         }
 
-        return back()->with('success', $result['account_changed']
+        return redirect()->route('user.email-sending.resend.show', ['account' => $result['integration']->id])->with('success', $result['account_changed']
             ? 'Connected. This key belongs to a different Resend account: add your domains, senders and webhook again.'
             : 'Resend connected. Your API key is stored encrypted.');
     }
@@ -78,7 +93,27 @@ class ResendSettingsController extends Controller
         $this->owner($request);
         $problem = $this->connections->disconnect($request->user(), $this->integration($request));
 
-        return $problem ? back()->with('error', $problem) : back()->with('success', 'Resend disconnected and the API key deleted.');
+        return $problem ? back()->with('error', $problem) : redirect()->route('user.email-sending.resend.show')->with('success', 'Resend account disconnected and its API key deleted.');
+    }
+
+    /** Pre-selected account where a choice is needed (settings, campaigns without a sender). */
+    public function setDefault(Request $request)
+    {
+        $this->owner($request);
+        $integration = $this->integration($request);
+        ResendConnectionService::makeDefault($integration);
+
+        return back()->with('success', $integration->displayName() . ' is now your default Resend account.');
+    }
+
+    /** A name to tell the accounts apart (e.g. "Agency" / "Client brand"). */
+    public function rename(Request $request)
+    {
+        $this->owner($request);
+        $data = $request->validate(['label' => ['nullable', 'string', 'max:60']]);
+        $this->integration($request)->forceFill(['label' => filled($data['label'] ?? null) ? trim($data['label']) : null])->save();
+
+        return back()->with('success', 'Account name saved.');
     }
 
     public function addDomain(Request $request)
@@ -202,7 +237,10 @@ class ResendSettingsController extends Controller
 
     private function integration(Request $request): ResendIntegration
     {
-        $integration = ResendIntegration::forOwner($request->user()->getAccountOwner());
+        $owner = $request->user()->getAccountOwner();
+        // The account picked on the page (hidden "account" field or ?account=), else the default one
+        $id = (int) ($request->input('account') ?: $request->query('account'));
+        $integration = $id ? ResendIntegration::where('owner_user_id', $owner->id)->find($id) : ResendIntegration::forOwner($owner);
         abort_if(!$integration || !filled($integration->api_key), 404);
 
         return $integration;

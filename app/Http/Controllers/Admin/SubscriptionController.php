@@ -26,23 +26,39 @@ class SubscriptionController extends Controller
     public function index(Request $request)
     {
         $query = Subscription::with(['user', 'package.features', 'paymentMethod', 'payments'])
-            ->orderBy('created_at', 'desc');
+            ->orderBy('subscriptions.created_at', 'desc');
+
+        // AI usage of each subscription's account (requests and estimated cost) for the chosen period
+        $aiPeriod = in_array($request->get('ai_period'), ['month', 'last_month', 'all'], true) ? $request->get('ai_period') : 'month';
+        $aiInstalled = \Illuminate\Support\Facades\Schema::hasTable('ai_usage_logs');
+        if ($aiInstalled) {
+            $query->leftJoinSub($this->aiUsagePerOwner($aiPeriod), 'ai', 'ai.owner_user_id', '=', 'subscriptions.user_id')
+                ->select('subscriptions.*')
+                ->selectRaw('COALESCE(ai.requests, 0) as ai_requests, COALESCE(ai.cost, 0) as ai_cost');
+
+            if ($request->filled('ai_requests_min') && is_numeric($request->ai_requests_min)) {
+                $query->whereRaw('COALESCE(ai.requests, 0) >= ?', [(int) $request->ai_requests_min]);
+            }
+            if ($request->filled('ai_cost_min') && is_numeric($request->ai_cost_min)) {
+                $query->whereRaw('COALESCE(ai.cost, 0) >= CAST(? AS DECIMAL(12,4))', [(float) $request->ai_cost_min]);
+            }
+        }
 
         // Filter by giveaway ('yes' = giveaway users only, 'no' = everyone else)
         if ($request->filled('giveaway')) {
-            $query->where('is_giveaway', $request->giveaway === 'yes');
+            $query->where('subscriptions.is_giveaway', $request->giveaway === 'yes');
         }
 
         // Filter by package
         if ($request->filled('package_id')) {
-            $query->where('package_id', $request->package_id);
+            $query->where('subscriptions.package_id', $request->package_id);
         }
 
         // Filter by month (based on subscription start date)
         if ($request->filled('month')) {
             $date = Carbon::parse($request->month);
-            $query->whereMonth('start_date', $date->month)
-                  ->whereYear('start_date', $date->year);
+            $query->whereMonth('subscriptions.start_date', $date->month)
+                  ->whereYear('subscriptions.start_date', $date->year);
         }
 
         $perPage = $request->get('per_page', 10);
@@ -82,7 +98,41 @@ class SubscriptionController extends Controller
                 ->selectRaw('user_id, COUNT(*) as total')->groupBy('user_id')->pluck('total', 'user_id')->all()
             : [];
 
-        return view('admin.subscriptions.index', compact('customFeatureCounts', 'subscriptions', 'packages', 'allPackages', 'users', 'paymentMethods', 'stats', 'currencyCode', 'currencySymbol', 'deviceCounts'));
+        return view('admin.subscriptions.index', compact('customFeatureCounts', 'subscriptions', 'packages', 'allPackages', 'users', 'paymentMethods', 'stats', 'currencyCode', 'currencySymbol', 'deviceCounts', 'aiPeriod', 'aiInstalled'));
+    }
+
+    /**
+     * Requests and estimated cost (USD) per account owner from ai_usage_logs. Each request is
+     * priced at its own model's rates from config('ai.pricing'); models without a price count as $0.
+     */
+    private function aiUsagePerOwner(string $period)
+    {
+        $cost = '0';
+        $bindings = [];
+        $pricing = (array) config('ai.pricing', []);
+        if ($pricing) {
+            $cost = 'CASE';
+            foreach ($pricing as $model => $p) {
+                $cost .= ' WHEN model = ? THEN (input_tokens * ? + output_tokens * ? + cache_read_tokens * ? + cache_write_tokens * ?) / 1000000.0';
+                array_push($bindings, $model, (float) $p['input'], (float) $p['output'], (float) ($p['cache_read'] ?? 0), (float) ($p['cache_write'] ?? 0));
+            }
+            $cost .= ' ELSE 0 END';
+        }
+
+        $logs = DB::table('ai_usage_logs')
+            ->select('owner_user_id')
+            ->selectRaw('COUNT(*) as requests')
+            ->selectRaw("SUM({$cost}) as cost", $bindings)
+            ->groupBy('owner_user_id');
+
+        if ($period === 'month') {
+            $logs->where('created_at', '>=', now()->startOfMonth());
+        } elseif ($period === 'last_month') {
+            $logs->where('created_at', '>=', now()->subMonthNoOverflow()->startOfMonth())
+                ->where('created_at', '<', now()->startOfMonth());
+        }
+
+        return $logs;
     }
 
     /**

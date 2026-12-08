@@ -30,9 +30,34 @@ class OutboundEmailService
     {
     }
 
-    public function account(User $user): ?ConnectedEmailAccount
+    /**
+     * One of the user's Gmail accounts: the given one (if it is theirs and connected),
+     * else the default one (a disconnected row only when nothing else exists, for its status).
+     */
+    public function account(User $user, ?int $accountId = null): ?ConnectedEmailAccount
     {
-        return ConnectedEmailAccount::where('user_id', $user->id)->first();
+        $query = ConnectedEmailAccount::where('user_id', $user->id);
+        if ($accountId) {
+            return $query->where('status', '!=', ConnectedEmailAccount::STATUS_DISCONNECTED)->find($accountId);
+        }
+
+        $query->orderByRaw("CASE WHEN status = 'disconnected' THEN 1 ELSE 0 END");
+        if (\App\Support\EmailAccountLimits::installed()) {
+            $query->orderByDesc('is_default');
+        }
+
+        return $query->orderBy('id')->first();
+    }
+
+    /** All connected (not disconnected) Gmail accounts of the user, default first. */
+    public function accounts(User $user)
+    {
+        $query = ConnectedEmailAccount::where('user_id', $user->id)->where('status', '!=', ConnectedEmailAccount::STATUS_DISCONNECTED);
+        if (\App\Support\EmailAccountLimits::installed()) {
+            $query->orderByDesc('is_default');
+        }
+
+        return $query->orderBy('id')->get();
     }
 
     public function dailyLimit(User $user): int
@@ -66,10 +91,10 @@ class OutboundEmailService
      *
      * @return array{account: ?ConnectedEmailAccount, recipient: string, subject: string, body: string, problems: list<string>, sent_today: int, daily_limit: int, tracking: array{enabled: bool, links: list<string>}}
      */
-    public function preview(User $user, AiEmailDraft $draft, ?string $recipient = null): array
+    public function preview(User $user, AiEmailDraft $draft, ?string $recipient = null, ?int $accountId = null): array
     {
         $owner = $user->getAccountOwner();
-        $account = $this->account($user);
+        $account = $this->account($user, $accountId);
         $profile = UserSalesProfile::where('owner_user_id', $owner->id)->first();
         $recipient = trim((string) ($recipient ?? $draft->lead?->email ?? ''));
         $limit = $this->dailyLimit($user);
@@ -117,6 +142,7 @@ class OutboundEmailService
 
         return [
             'account' => $account,
+            'accounts' => $this->accounts($user),
             'recipient' => $recipient,
             'subject' => (string) $draft->subject,
             'body' => $body,
@@ -133,15 +159,15 @@ class OutboundEmailService
      *
      * @return array{email: ?OutboundEmail, problems: list<string>}
      */
-    public function queue(User $user, AiEmailDraft $draft, string $recipient, string $idempotencyKey, ?bool $trackingShown = null): array
+    public function queue(User $user, AiEmailDraft $draft, string $recipient, string $idempotencyKey, ?bool $trackingShown = null, ?int $accountId = null): array
     {
         if ($existing = OutboundEmail::where('idempotency_key', $idempotencyKey)->first()) {
             // Same confirmation submitted twice (double click / refresh): no second send
             return ['email' => (int) $existing->user_id === (int) $user->id ? $existing : null, 'problems' => []];
         }
 
-        return Cache::lock('email-send:' . $user->id, 10)->block(5, function () use ($user, $draft, $recipient, $idempotencyKey, $trackingShown) {
-            $preview = $this->preview($user, $draft, $recipient);
+        return Cache::lock('email-send:' . $user->id, 10)->block(5, function () use ($user, $draft, $recipient, $idempotencyKey, $trackingShown, $accountId) {
+            $preview = $this->preview($user, $draft, $recipient, $accountId);
             if ($preview['problems'] !== []) {
                 return ['email' => null, 'problems' => $preview['problems']];
             }
@@ -248,7 +274,8 @@ class OutboundEmailService
             return ['Only the person who sent this email can retry it.'];
         }
 
-        $account = $this->account($user);
+        // Same mailbox as before if it is still connected, else the default one
+        $account = $this->account($user, (int) $email->connected_account_id) ?? $this->account($user);
         if (!$account || !$account->canSend()) {
             return ['Reconnect your Gmail account first.'];
         }

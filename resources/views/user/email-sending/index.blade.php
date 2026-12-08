@@ -24,41 +24,69 @@
             <div class="ui-card-b">
             @if(!$configured)
                 <p class="text-[12.5px] text-slate-600">Gmail sending is not configured on this server yet.</p>
-            @elseif($account && $account->status === 'active')
-                <div class="flex items-center justify-between gap-3 flex-wrap">
-                    <div class="min-w-0">
-                        <div class="flex items-center gap-2">
-                            <span class="w-2 h-2 rounded-full bg-green-500"></span>
-                            <span class="text-[13px] font-semibold text-gray-900 break-all" data-testid="gmail-address">{{ $account->email }}</span>
-                        </div>
-                        <p class="text-[11.5px] text-slate-500 mt-0.5">Connected {{ $account->connected_at?->diffForHumans() }}{{ $account->last_used_at ? ' · last used ' . $account->last_used_at->diffForHumans() : '' }}</p>
-                    </div>
-                    <form method="POST" action="{{ route('user.email-sending.disconnect') }}" onsubmit="return confirm('Disconnect this Gmail account? Pending emails will be cancelled.');">
-                        @csrf
-                        <button class="ui-btn-danger ui-sm"><i class="fas fa-unlink"></i> Disconnect & revoke access</button>
-                    </form>
-                </div>
-                <form method="POST" action="{{ route('user.email-sending.connect') }}" class="mt-2.5" onsubmit="return confirm('Connect a different Gmail? Emails still waiting to be sent from {{ $account->email }} will be cancelled.');">
-                    @csrf
-                    <button class="ui-btn-light ui-sm" data-testid="gmail-switch"><i class="fas fa-right-left"></i> Use a different Gmail</button>
-                </form>
-                <p class="text-[11.5px] text-slate-500 mt-2"><i class="fas fa-shield-halved text-green-600 mr-1"></i>Permission: send email only. CustomerNearMe cannot read your inbox.</p>
             @else
-                @if($account && $account->status === 'needs_reconnect')
-                    <div class="ui-note is-warn mb-3 !py-2">
-                        <span>Access to <strong>{{ $account->email }}</strong> expired or was revoked. Reconnect to keep sending.</span>
+                <div class="flex items-center justify-between gap-2 mb-2">
+                    <p class="text-[12px] text-slate-500">Connected: <strong class="text-gray-900" data-testid="gmail-count">{{ $accounts->count() }} / {{ $accountLimit }}</strong> Gmail account{{ $accountLimit === 1 ? '' : 's' }}</p>
+                </div>
+
+                @foreach($accounts as $acc)
+                    <div class="flex items-center justify-between gap-3 flex-wrap rounded-lg border {{ $acc->is_default ? 'border-orange-200 bg-orange-50/40' : 'border-slate-200' }} px-3 py-2 mb-2" data-testid="gmail-account">
+                        <div class="min-w-0">
+                            <div class="flex items-center gap-2 flex-wrap">
+                                <span class="w-2 h-2 rounded-full {{ $acc->status === 'active' ? 'bg-green-500' : 'bg-amber-500' }}"></span>
+                                <span class="text-[13px] font-semibold text-gray-900 break-all" data-testid="gmail-address">{{ $acc->email }}</span>
+                                @if($acc->is_default)<span class="text-[10.5px] font-semibold px-1.5 py-0.5 rounded bg-orange-100 text-orange-700">Default</span>@endif
+                            </div>
+                            <p class="text-[11.5px] text-slate-500 mt-0.5">
+                                @if($acc->status === 'needs_reconnect')<span class="text-amber-700">Access expired or was revoked. Reconnect to keep sending.</span>
+                                @else Connected {{ $acc->connected_at?->diffForHumans() }}{{ $acc->last_used_at ? ' · last used ' . $acc->last_used_at->diffForHumans() : '' }}@endif
+                            </p>
+                        </div>
+                        <div class="flex items-center gap-1.5 flex-wrap">
+                            @if($acc->status === 'needs_reconnect')
+                                <form method="POST" action="{{ route('user.email-sending.connect') }}">@csrf
+                                    <input type="hidden" name="account_id" value="{{ $acc->id }}">
+                                    <button class="ui-btn ui-sm"><i class="fab fa-google"></i> Reconnect Gmail</button>
+                                </form>
+                            @elseif(!$acc->is_default && $accounts->count() > 1)
+                                <form method="POST" action="{{ route('user.email-sending.default') }}">@csrf
+                                    <input type="hidden" name="account_id" value="{{ $acc->id }}">
+                                    <button class="ui-btn-light ui-sm" data-testid="gmail-make-default"><i class="fas fa-star"></i> Make default</button>
+                                </form>
+                            @endif
+                            <form method="POST" action="{{ route('user.email-sending.disconnect') }}" onsubmit="return confirm('Disconnect {{ $acc->email }}? Emails waiting to be sent from it will be cancelled.');">@csrf
+                                <input type="hidden" name="account_id" value="{{ $acc->id }}">
+                                <button class="ui-btn-danger ui-sm"><i class="fas fa-unlink"></i> Disconnect</button>
+                            </form>
+                        </div>
                     </div>
-                @else
+                @endforeach
+
+                @if($accounts->isEmpty())
                     <p class="text-[12.5px] text-slate-600 mb-3">No Gmail account connected. Connect once and send every approved draft from your own address.</p>
                 @endif
-                <form method="POST" action="{{ route('user.email-sending.connect') }}">
-                    @csrf
-                    <button class="ui-btn w-full">
-                        <i class="fab fa-google"></i> {{ $account && $account->status === 'needs_reconnect' ? 'Reconnect Gmail' : 'Connect Gmail' }}
-                    </button>
-                </form>
-                <p class="text-[11.5px] text-slate-500 mt-2">Google will show the Gmail accounts you are signed in to. Pick one, or choose <strong>"Use another account"</strong> to add any other Gmail.</p>
-                <p class="text-[11.5px] text-slate-500 mt-1">We only ask for permission to <strong>send</strong> email. You can revoke it at any time.</p>
+
+                @if($accounts->count() < $accountLimit)
+                    <form method="POST" action="{{ route('user.email-sending.connect') }}">
+                        @csrf
+                        <button class="{{ $accounts->isEmpty() ? 'ui-btn w-full' : 'ui-btn-light ui-sm' }}" data-testid="gmail-add">
+                            <i class="fab fa-google"></i> {{ $accounts->isEmpty() ? 'Connect Gmail' : 'Add another Gmail' }}
+                        </button>
+                    </form>
+                    <p class="text-[11.5px] text-slate-500 mt-2">Google will show the Gmail accounts you are signed in to. Pick one, or choose <strong>"Use another account"</strong> to add any other Gmail.</p>
+                @elseif($accountLimit === 1)
+                    {{-- 1-account plan: switching replaces the connected Gmail --}}
+                    <form method="POST" action="{{ route('user.email-sending.connect') }}" onsubmit="return confirm('Connect a different Gmail? Emails still waiting to be sent from {{ $accounts->first()->email }} will be cancelled.');">
+                        @csrf
+                        <button class="ui-btn-light ui-sm" data-testid="gmail-switch"><i class="fas fa-right-left"></i> Use a different Gmail</button>
+                    </form>
+                @else
+                    <p class="text-[11.5px] text-slate-500">You have connected the most Gmail accounts your plan allows ({{ $accountLimit }}). Disconnect one to add another.</p>
+                @endif
+                @if($accounts->count() > 1)
+                    <p class="text-[11.5px] text-slate-500 mt-1">You choose which Gmail to send from in the send window. The default one is pre-selected.</p>
+                @endif
+                <p class="text-[11.5px] text-slate-500 mt-1"><i class="fas fa-shield-halved text-green-600 mr-1"></i>Permission: send email only. CustomerNearMe cannot read your inbox.</p>
             @endif
 
             <div class="mt-3 pt-3 border-t border-slate-100">

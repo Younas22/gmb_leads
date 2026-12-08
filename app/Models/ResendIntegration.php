@@ -23,6 +23,7 @@ class ResendIntegration extends Model
     protected $hidden = ['api_key'];
 
     protected $casts = [
+        'is_default' => 'boolean',
         'api_key' => 'encrypted',
         'last_checked_at' => 'datetime',
         'last_verified_at' => 'datetime',
@@ -44,9 +45,44 @@ class ResendIntegration extends Model
     public function domains(): HasMany { return $this->hasMany(ResendDomain::class, 'integration_id'); }
     public function webhook(): HasOne { return $this->hasOne(ResendWebhookConfig::class, 'integration_id'); }
 
+    /**
+     * The business's default Resend account (a disconnected row only when nothing else
+     * exists, so its status can be shown). A business may connect several (resend_accounts_limit).
+     */
     public static function forOwner(User $owner): ?self
     {
-        return static::where('owner_user_id', $owner->id)->first();
+        $query = static::where('owner_user_id', $owner->id)
+            ->orderByRaw("CASE WHEN status = 'disconnected' THEN 1 ELSE 0 END");
+        if (\App\Support\EmailAccountLimits::installed()) {
+            $query->orderByDesc('is_default');
+        }
+
+        return $query->orderBy('id')->first();
+    }
+
+    /** Every connected (not disconnected) Resend account of the business, default first. */
+    public static function connectedFor(User $owner)
+    {
+        $query = static::where('owner_user_id', $owner->id)->where('status', '!=', self::DISCONNECTED)->whereNotNull('api_key');
+        if (\App\Support\EmailAccountLimits::installed()) {
+            $query->orderByDesc('is_default');
+        }
+
+        return $query->orderBy('id')->get();
+    }
+
+    /** The Resend account an email from this sender goes through: the one its domain belongs to. */
+    public static function forSender(?ResendSender $sender, User $owner): ?self
+    {
+        $integration = $sender?->domain?->integration;
+
+        return $integration && (int) $integration->owner_user_id === (int) $owner->id ? $integration : static::forOwner($owner);
+    }
+
+    /** Name shown in lists: the label, else "Resend ••••1234". */
+    public function displayName(): string
+    {
+        return filled($this->label) ? (string) $this->label : 'Resend account ••••' . ($this->key_last4 ?: '????');
     }
 
     public function isUsable(): bool
