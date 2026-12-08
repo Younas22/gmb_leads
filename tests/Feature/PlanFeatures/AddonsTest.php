@@ -197,6 +197,33 @@ class AddonsTest extends SecurityTestCase
         ])->assertSessionHasErrors('quantities.ai');
     }
 
+    public function test_several_add_ons_are_paid_with_one_payment(): void
+    {
+        $user = $this->makeUser();
+        $sub = $this->activeSubscription($user, $this->paidPackage());
+
+        $this->actingAs($user)->get(route('user.subscription'))->assertOk()
+            ->assertSee('data-testid="addon-cart"', false)->assertSee('Pay once');
+
+        $this->actingAs($user)->post(route('user.addons.submit'), [
+            'addons' => ['ai', 'email', 'resend'], 'quantities' => ['ai' => 2],
+            'payment_method_id' => $this->method()->id,
+            'screenshot' => UploadedFile::fake()->image('proof.png'),
+        ])->assertRedirect(route('user.subscription'));
+
+        $this->assertSame(1, Payment::where('user_id', $user->id)->count());
+        $payment = Payment::where('user_id', $user->id)->firstOrFail();
+        $this->assertEquals(4 * 2 + 3 + 3, (float) $payment->amount);
+        $this->assertSame(3, SubscriptionAddon::where('payment_id', $payment->id)->count());
+
+        $this->actingAs($this->makeAdmin())->postJson(route('admin.payments.update-status', $payment), ['status' => 'completed'])->assertOk();
+        AddonCatalog::flush();
+        $user = $user->fresh();
+        $this->assertSame(400, PlanFeatures::limit($user, 'ai_audits_monthly'));
+        $this->assertTrue(PlanFeatures::enabled($user, 'gmail_sending_enabled'));
+        $this->assertTrue(PlanFeatures::enabled($user, 'resend_campaigns_enabled'));
+    }
+
     public function test_a_yearly_plan_pays_add_ons_only_for_the_months_left(): void
     {
         $user = $this->makeUser();
@@ -216,7 +243,10 @@ class AddonsTest extends SecurityTestCase
         $sub = $this->activeSubscription($user, $this->paidPackage());
         $admin = $this->makeAdmin();
 
-        $this->actingAs($admin)->get(route('admin.subscriptions.features', $sub))->assertOk()->assertSee('data-testid="admin-addons"', false);
+        // Amount is pre-filled from the package: $4/month x 1 month left
+        $this->actingAs($admin)->get(route('admin.subscriptions.features', $sub))->assertOk()
+            ->assertSee('data-testid="admin-addons"', false)
+            ->assertSee('name="amount" step="0.01" min="0" value="4"', false);
 
         $this->actingAs($admin)->post(route('admin.subscriptions.addons.grant', $sub), ['addon_key' => 'ai', 'quantity' => 2])
             ->assertRedirect(route('admin.subscriptions.features', $sub));
@@ -226,6 +256,13 @@ class AddonsTest extends SecurityTestCase
         $this->assertSame($admin->id, (int) $row->granted_by);
 
         $this->actingAs($admin)->get(route('admin.subscriptions.index'))->assertOk()->assertSee('+ AI Outreach ×2');
+
+        // Screenshot card: what the user really gets, add-on units added up; the rest is off
+        $list = collect(\App\Support\PlanFeatureCatalog::effectiveList($sub->fresh('package.features')))->keyBy('label');
+        $this->assertSame(['label' => 'AI Website Analyses', 'value' => '400/month', 'on' => true], $list['AI Website Analyses']);
+        $this->assertTrue($list['AI Sales Profile']['on']);
+        $this->assertFalse($list['Send from Gmail']['on']);
+        $this->assertFalse($list['Email Campaigns']['on']);
 
         $this->actingAs($admin)->post(route('admin.subscriptions.addons.cancel', [$sub, $row->id]))->assertRedirect();
         AddonCatalog::flush();

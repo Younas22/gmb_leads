@@ -74,6 +74,10 @@
         @php
             $adQty = \App\Support\AddonCatalog::quantities($subscription);
             $adHasQty = \App\Support\AddonCatalog::quantityInstalled();
+            // Price of one unit for this package: monthly price x months left on the plan
+            $adMonthsLeft = \App\Support\AddonCatalog::monthsLeft($subscription);
+            $adUnitPrices = collect(\App\Support\AddonCatalog::all())->map(fn ($a, $k) => \App\Support\AddonCatalog::priceForRunning($k, $subscription, 1));
+            $adCurrency = $subscription->package->currency ?? 'USD';
         @endphp
         {{-- Paid add-ons of this subscription: totals, every purchase, give more by hand, remove --}}
         <section class="bg-white rounded-2xl border border-gray-200 mb-5 overflow-hidden" id="addons" data-testid="admin-addons">
@@ -92,23 +96,39 @@
                     @endforeach
                 </div>
 
-                <form method="POST" action="{{ route('admin.subscriptions.addons.grant', $subscription) }}" class="flex flex-wrap items-end gap-2 rounded-xl bg-gray-50 border border-gray-200 p-3">
+                <form method="POST" action="{{ route('admin.subscriptions.addons.grant', $subscription) }}" id="grant-addon-form" data-unit-prices='@json($adUnitPrices)' class="flex flex-wrap items-end gap-2 rounded-xl bg-gray-50 border border-gray-200 p-3">
                     @csrf
                     <label class="text-xs text-gray-600">Add-on
-                        <select name="addon_key" class="mt-1 block border border-gray-300 rounded-lg px-2 py-1.5 text-sm">
+                        <select name="addon_key" onchange="grantAddonPrice()" class="mt-1 block border border-gray-300 rounded-lg px-2 py-1.5 text-sm">
                             @foreach(\App\Support\AddonCatalog::all() as $akey => $acfg)<option value="{{ $akey }}">{{ $acfg['name'] }}</option>@endforeach
                         </select>
                     </label>
                     <label class="text-xs text-gray-600">Quantity
-                        <input type="number" name="quantity" value="1" min="1" max="{{ \App\Support\AddonCatalog::MAX_QUANTITY }}" class="mt-1 block w-20 border border-gray-300 rounded-lg px-2 py-1.5 text-sm" @disabled(!$adHasQty)>
+                        <input type="number" name="quantity" value="1" min="1" max="{{ \App\Support\AddonCatalog::MAX_QUANTITY }}" oninput="grantAddonPrice()" class="mt-1 block w-20 border border-gray-300 rounded-lg px-2 py-1.5 text-sm" @disabled(!$adHasQty)>
                         @if(!$adHasQty)<input type="hidden" name="quantity" value="1">@endif
                     </label>
-                    <label class="text-xs text-gray-600">Amount received (optional)
-                        <input type="number" name="amount" step="0.01" min="0" placeholder="0" class="mt-1 block w-32 border border-gray-300 rounded-lg px-2 py-1.5 text-sm">
+                    <label class="text-xs text-gray-600">Amount ({{ $adCurrency }})
+                        <input type="number" name="amount" step="0.01" min="0" value="{{ $adUnitPrices->first() }}" class="mt-1 block w-32 border border-gray-300 rounded-lg px-2 py-1.5 text-sm" data-testid="grant-amount">
                     </label>
+                    <p id="grant-addon-calc" class="text-xs text-gray-500 pb-2"></p>
                     <button type="submit" class="h-9 px-4 rounded-lg bg-orange-500 hover:bg-orange-600 text-white text-sm font-semibold"><i class="fas fa-plus mr-1" aria-hidden="true"></i>Give add-on</button>
-                    <p class="w-full text-[11px] text-gray-500">Active at once, until this subscription ends. Limits add up: AI Outreach × 2 = 400 analyses/month. Paid add-ons the user buys turn on when you approve their payment.@if(!$adHasQty) <strong class="text-amber-700">Run php artisan migrate to allow quantities.</strong>@endif</p>
+                    <p class="w-full text-[11px] text-gray-500">Amount is filled in from the package: monthly price × {{ $adMonthsLeft }} month{{ $adMonthsLeft > 1 ? 's' : '' }} left × quantity. Change it if you agreed another price, or set 0 for free. Active at once, until this subscription ends. Limits add up: AI Outreach × 2 = 400 analyses/month. Paid add-ons the user buys turn on when you approve their payment.@if(!$adHasQty) <strong class="text-amber-700">Run php artisan migrate to allow quantities.</strong>@endif</p>
                 </form>
+                <script>
+                    // Fill the amount from the package price whenever the add-on or quantity changes
+                    function grantAddonPrice() {
+                        var form = document.getElementById('grant-addon-form');
+                        var prices = JSON.parse(form.dataset.unitPrices || '{}');
+                        var key = form.querySelector('[name=addon_key]').value;
+                        var qtyInput = form.querySelector('input[type=number][name=quantity]');
+                        var qty = Math.max(1, parseInt(qtyInput && !qtyInput.disabled ? qtyInput.value : 1, 10) || 1);
+                        var unit = parseFloat(prices[key]) || 0;
+                        var total = Math.round(unit * qty * 100) / 100;
+                        form.querySelector('[name=amount]').value = total;
+                        document.getElementById('grant-addon-calc').textContent = @js($adCurrency) + ' ' + unit + ' × ' + qty + ' = ' + @js($adCurrency) + ' ' + total;
+                    }
+                    grantAddonPrice();
+                </script>
 
                 @if($addonRows->isNotEmpty())
                     <div class="overflow-x-auto">

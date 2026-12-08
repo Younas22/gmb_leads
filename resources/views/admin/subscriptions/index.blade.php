@@ -540,7 +540,7 @@
 <!-- View Subscriber Modal -->
 <div id="viewModal" class="fixed inset-0 bg-black bg-opacity-60 z-50 hidden overflow-y-auto">
     <div class="flex items-start sm:items-center justify-center min-h-screen p-2">
-        <div id="screenshotWrap" class="max-w-3xl w-full">
+        <div id="screenshotWrap" class="max-w-5xl w-full">
             <!-- Controls (outside the card so they don't show in screenshots) -->
             <div class="flex flex-wrap justify-center gap-2 mb-2">
                 <button type="button" onclick="toggleViewPrivacy()" id="privacyBtn" class="inline-flex items-center px-3 py-2 bg-white text-gray-800 rounded-lg shadow hover:bg-gray-100 transition-colors text-sm font-medium">
@@ -616,9 +616,9 @@
                     </div>
                 </div>
 
-                <div class="px-5 pt-3 pb-4 grid grid-cols-1 md:grid-cols-2 gap-3">
+                <div class="px-5 pt-3 pb-4 grid grid-cols-1 md:grid-cols-5 gap-4">
                     <!-- Left: contact + package -->
-                    <div class="space-y-3">
+                    <div class="space-y-3 md:col-span-3">
                         <div class="space-y-1.5">
                             <div class="flex items-center text-sm">
                                 <span class="w-7 h-7 rounded-lg sn-orange-soft flex items-center justify-center mr-2 flex-shrink-0"><i class="fas fa-envelope text-orange-500 text-xs"></i></span>
@@ -644,13 +644,14 @@
                                     <div class="text-[11px] font-semibold text-orange-700">Active package</div>
                                 </div>
                             </div>
-                            <div id="viewDuration" class="mt-2 text-xs font-medium text-gray-700"></div>
-                            <ul id="viewFeatures" class="mt-2 grid grid-cols-2 gap-x-3 gap-y-1 text-xs text-gray-700"></ul>
+                            <div id="viewDuration" class="mt-2 text-sm font-medium text-gray-700"></div>
+                            <div id="viewAddons" class="mt-2 flex flex-wrap gap-1.5"></div>
+                            <ul id="viewFeatures" class="mt-3 grid grid-cols-1 sm:grid-cols-2 gap-x-4 gap-y-1.5 text-[13px] leading-snug"></ul>
                         </div>
                     </div>
 
                     <!-- Right: pitch -->
-                    <div class="rounded-2xl bg-gray-900 text-white p-4 relative overflow-hidden">
+                    <div class="rounded-2xl bg-gray-900 text-white p-4 relative overflow-hidden md:col-span-2">
                         <div class="absolute -top-6 -right-6 w-24 h-24 rounded-full sn-orange opacity-25"></div>
                         <h4 id="viewPitchTitle" class="text-lg font-black leading-tight relative">Still hunting clients manually? 😓</h4>
                         <p id="viewPitchText" class="text-xs text-gray-300 mt-1 relative">Stop wasting hours on Google Maps copy-paste. We find complete business details for you.</p>
@@ -714,10 +715,10 @@
             'package'  => $p->name ?? 'Deleted Package',
             'billing'  => $p ? ucfirst($p->billing_type) : '',
             'price'    => $p ? $p->currency . ' ' . number_format($p->price, 0) : '',
-            'features' => $p ? $p->features->map(fn ($f) => [
-                'key'   => ucwords(str_replace('_', ' ', $f->feature_key)),
-                'value' => ($f->is_unlimited || $f->feature_value === 'unlimited') ? 'Unlimited' : $f->feature_value,
-            ])->values() : [],
+            // What the user really gets: package + active add-ons + own overrides; off = ✗
+            'features' => $p ? \App\Support\PlanFeatureCatalog::effectiveList($s) : [],
+            'addons'   => collect(\App\Support\AddonCatalog::quantities($s))->filter(fn ($q) => $q['active'] > 0)
+                ->map(fn ($q, $k) => \App\Support\AddonCatalog::name($k) . ($q['active'] > 1 ? ' × ' . $q['active'] : ''))->values(),
         ]];
     });
 @endphp
@@ -817,13 +818,34 @@ function openViewModal(subscriptionId, mode = 'new') {
     status.className = 'mt-1 inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium ' + (statusColors[d.status] || 'bg-gray-100 text-gray-800');
     status.textContent = d.status.charAt(0).toUpperCase() + d.status.slice(1);
 
+    // Included features get a green check (with their limit), the rest a grey cross
     const features = document.getElementById('viewFeatures');
     features.innerHTML = '';
     d.features.forEach(f => {
         const li = document.createElement('li');
-        li.innerHTML = '<i class="fas fa-check text-green-500 mr-1"></i>';
-        li.appendChild(document.createTextNode(f.key + ': ' + f.value));
+        li.className = 'flex items-start gap-1.5 ' + (f.on ? 'text-gray-900' : 'text-gray-400');
+        li.innerHTML = f.on
+            ? '<i class="fas fa-check-circle text-green-500 mt-0.5 flex-shrink-0"></i>'
+            : '<i class="fas fa-times-circle text-gray-300 mt-0.5 flex-shrink-0"></i>';
+        const text = document.createElement('span');
+        text.textContent = f.label;
+        if (f.on && f.value) {
+            const v = document.createElement('strong');
+            v.className = 'ml-1 text-orange-600';
+            v.textContent = f.value;
+            text.appendChild(v);
+        }
+        li.appendChild(text);
         features.appendChild(li);
+    });
+
+    const addons = document.getElementById('viewAddons');
+    addons.innerHTML = '';
+    (d.addons || []).forEach(name => {
+        const chip = document.createElement('span');
+        chip.className = 'inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-green-100 text-green-700 text-xs font-bold';
+        chip.textContent = '+ ' + name;
+        addons.appendChild(chip);
     });
 
     document.getElementById('viewEditor').classList.add('hidden');
@@ -874,7 +896,7 @@ function fitScreenshotCard() {
     const cardH = card.getBoundingClientRect().height;
     const otherH = wrap.getBoundingClientRect().height - cardH; // controls + editor + spacing
     const avail = window.innerHeight - otherH - 24;
-    card.style.zoom = Math.max(0.5, Math.min(1, avail / cardH)).toFixed(3);
+    card.style.zoom = Math.max(0.8, Math.min(1, avail / cardH)).toFixed(3);
 }
 window.addEventListener('resize', fitScreenshotCard);
 

@@ -63,6 +63,47 @@ final class PlanFeatureCatalog
     private const ON = ['true', '1', 'yes', 'on', 'unlimited'];
 
     /**
+     * What one subscription really gets, for the admin screenshot card: every catalog feature
+     * with the package, active add-ons (units added up) and the user's own overrides applied.
+     * [['label' => .., 'value' => '400/month' | 'Unlimited' | null, 'on' => bool], ...], included first.
+     */
+    public static function effectiveList(\App\Models\Subscription $subscription): array
+    {
+        $resolver = app(\App\Services\FeatureOverrides::class);
+        $packageKeys = $subscription->package ? $subscription->package->features->pluck('feature_key')->all() : [];
+        $on = [];
+        $off = [];
+
+        foreach (self::FEATURES as $key => [$label, , $type, $suffix]) {
+            $row = $resolver->row($subscription, $key);
+            // Skip features this package does not mention and no add-on sells
+            if (!$row && !in_array($key, $packageKeys, true) && !AddonCatalog::addonForFeature($key)) {
+                continue;
+            }
+
+            $value = null;
+            $included = false;
+            if ($row && empty($row->is_locked)) {
+                $raw = strtolower(trim((string) $row->feature_value));
+                if (!empty($row->is_unlimited) || $raw === 'unlimited') {
+                    $included = true;
+                    $value = $type === 'value' ? 'Unlimited' : null;
+                } elseif ($type === 'bool') {
+                    $included = in_array($raw, self::ON, true);
+                } else {
+                    $included = is_numeric($raw) && (int) $raw > 0;
+                    $value = $included ? number_format((int) $raw) . $suffix : null;
+                }
+            }
+
+            $item = ['label' => $label, 'value' => $value, 'on' => $included];
+            $included ? $on[] = $item : $off[] = $item;
+        }
+
+        return array_merge($on, $off);
+    }
+
+    /**
      * Value of one feature in a package, in the shape the existing templates expect:
      * 'true' (switch on) | 'unlimited' | '<number>' | null (not included).
      * A feature the package does not list falls back to the app default (config/ai.php).

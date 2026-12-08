@@ -214,36 +214,89 @@
                                     @if($adPending)
                                         <p class="mb-2 rounded-lg bg-yellow-100 text-yellow-800 px-2.5 py-1.5 text-[11.5px] font-semibold"><i class="fas fa-clock mr-1"></i>{{ $adPending }} unit{{ $adPending > 1 ? 's' : '' }} waiting for approval</p>
                                     @endif
-                                    <div class="mt-auto flex items-center gap-2" data-addon-buy="{{ $adKey }}" data-unit="{{ $adUnit }}">
+                                    <div class="mt-auto flex items-center gap-2" data-addon-buy="{{ $adKey }}" data-unit="{{ $adUnit }}" data-name="{{ $adon['name'] }}" data-selected="0">
                                         <div class="inline-flex items-center rounded-lg border border-slate-200 bg-white" role="group" aria-label="Quantity">
                                             <button type="button" class="w-7 h-8 text-slate-500 hover:text-slate-900" onclick="addonQty(this, -1)" aria-label="Less">−</button>
                                             <span class="addon-qty w-6 text-center text-[13px] font-semibold text-gray-900" data-testid="addon-{{ $adKey }}-qty">1</span>
                                             <button type="button" class="w-7 h-8 text-slate-500 hover:text-slate-900" onclick="addonQty(this, 1)" aria-label="More">+</button>
                                         </div>
-                                        <button type="button" class="ui-btn ui-sm flex-1 justify-center"
-                                                onclick="buyAddon(this.closest('[data-addon-buy]'), @js($adon['name']))">
-                                            <i class="fas fa-plus mr-1 text-xs"></i>{{ $adActive || $adPending ? 'Add more' : 'Add' }} · <span class="addon-price">{{ $currency['symbol'] }}{{ $myFmt($adUnit) }}</span>
+                                        <button type="button" class="addon-select ui-btn ui-sm flex-1 justify-center" aria-pressed="false" data-testid="addon-{{ $adKey }}-select"
+                                                onclick="toggleAddonSelect(this.closest('[data-addon-buy]'))">
+                                            <i class="fas fa-plus mr-1 text-xs"></i><span class="addon-select-label">{{ $adActive || $adPending ? 'Add more' : 'Add' }}</span> · <span class="addon-price">{{ $currency['symbol'] }}{{ $myFmt($adUnit) }}</span>
                                         </button>
                                     </div>
                                     <p class="mt-1 text-[10.5px] text-gray-400">{{ $myMonthsLeft > 1 ? 'For the ' . $myMonthsLeft . ' months left on your plan' : 'Until your plan ends' }}</p>
                                 </div>
                             @endforeach
                         </div>
+                        {{-- One payment for everything selected above --}}
+                        <div id="addon-cart" class="hidden mt-3 rounded-xl border border-orange-200 bg-orange-50 px-3 py-2.5 flex flex-col sm:flex-row sm:items-center gap-2" data-testid="addon-cart">
+                            <div class="flex-1 min-w-0 text-[12.5px] text-gray-700">
+                                <span class="font-semibold text-gray-900">Selected:</span> <span id="addon-cart-items"></span>
+                            </div>
+                            <div class="flex items-center gap-3">
+                                <span class="text-[14px] font-bold text-gray-900">Total <span id="addon-cart-total" class="text-orange-600"></span></span>
+                                <button type="button" class="ui-btn-dark ui-sm" onclick="payAddonCart()" data-testid="addon-cart-pay"><i class="fas fa-credit-card mr-1 text-xs"></i>Pay once</button>
+                            </div>
+                        </div>
                     </div>
                     <script>
-                        // Add-on cards: pick how many units, then open the payment modal with that quantity
-                        window.addonQty = function (btn, step) {
-                            var box = btn.closest('[data-addon-buy]'), el = box.querySelector('.addon-qty');
-                            var q = Math.max(1, Math.min({{ \App\Support\AddonCatalog::MAX_QUANTITY }}, (parseInt(el.textContent, 10) || 1) + step));
-                            el.textContent = q;
-                            var total = Math.round(parseFloat(box.dataset.unit) * q * 100) / 100;
-                            box.querySelector('.addon-price').textContent = @js($currency['symbol']) + total.toLocaleString(undefined, {maximumFractionDigits: 2});
-                        };
-                        window.buyAddon = function (box, name) {
-                            var q = parseInt(box.querySelector('.addon-qty').textContent, 10) || 1;
-                            var qty = {}; qty[box.dataset.addonBuy] = q;
-                            openAddonPayment([box.dataset.addonBuy], name + ' add-on' + (q > 1 ? ' × ' + q : ''), Math.round(parseFloat(box.dataset.unit) * q * 100) / 100, qty);
-                        };
+                        // Add-on cards: select one or more add-ons (each with a quantity), then pay ONE amount for all
+                        (function () {
+                            var symbol = @js($currency['symbol']);
+                            var fmt = function (v) { return symbol + (Math.round(v * 100) / 100).toLocaleString(undefined, {maximumFractionDigits: 2}); };
+                            var boxes = function () { return Array.prototype.slice.call(document.querySelectorAll('[data-addon-buy]')); };
+                            var qtyOf = function (box) { return parseInt(box.querySelector('.addon-qty').textContent, 10) || 1; };
+
+                            function refresh() {
+                                var picked = boxes().filter(function (b) { return b.dataset.selected === '1'; });
+                                var total = 0;
+                                var names = picked.map(function (b) {
+                                    var q = qtyOf(b);
+                                    total += parseFloat(b.dataset.unit) * q;
+                                    return b.dataset.name + (q > 1 ? ' × ' + q : '');
+                                });
+                                document.getElementById('addon-cart').classList.toggle('hidden', picked.length === 0);
+                                document.getElementById('addon-cart-items').textContent = names.join(', ');
+                                document.getElementById('addon-cart-total').textContent = fmt(total);
+                            }
+
+                            window.addonQty = function (btn, step) {
+                                var box = btn.closest('[data-addon-buy]'), el = box.querySelector('.addon-qty');
+                                el.textContent = Math.max(1, Math.min({{ \App\Support\AddonCatalog::MAX_QUANTITY }}, qtyOf(box) + step));
+                                box.querySelector('.addon-price').textContent = fmt(parseFloat(box.dataset.unit) * qtyOf(box));
+                                refresh();
+                            };
+
+                            window.toggleAddonSelect = function (box) {
+                                var on = box.dataset.selected !== '1';
+                                box.dataset.selected = on ? '1' : '0';
+                                var btn = box.querySelector('.addon-select');
+                                btn.setAttribute('aria-pressed', on ? 'true' : 'false');
+                                btn.classList.toggle('!bg-orange-500', on);
+                                btn.classList.toggle('!text-white', on);
+                                btn.classList.toggle('!border-orange-500', on);
+                                btn.querySelector('i').className = (on ? 'fas fa-check' : 'fas fa-plus') + ' mr-1 text-xs';
+                                var label = btn.querySelector('.addon-select-label');
+                                if (!label.dataset.off) label.dataset.off = label.textContent;
+                                label.textContent = on ? 'Selected' : label.dataset.off;
+                                refresh();
+                            };
+
+                            window.payAddonCart = function () {
+                                var keys = [], qty = {}, total = 0, names = [];
+                                boxes().forEach(function (b) {
+                                    if (b.dataset.selected !== '1') return;
+                                    var q = qtyOf(b);
+                                    keys.push(b.dataset.addonBuy);
+                                    qty[b.dataset.addonBuy] = q;
+                                    total += parseFloat(b.dataset.unit) * q;
+                                    names.push(b.dataset.name + (q > 1 ? ' × ' + q : ''));
+                                });
+                                if (!keys.length) return;
+                                openAddonPayment(keys, (keys.length > 1 ? 'Add-ons: ' : '') + names.join(', '), Math.round(total * 100) / 100, qty);
+                            };
+                        })();
                     </script>
                 @endif
 
