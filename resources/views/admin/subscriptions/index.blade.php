@@ -183,14 +183,20 @@
                                     <div class="text-sm font-medium text-gray-900">{{ $subscription->package->name ?? 'Deleted Package' }} ({{ $subscription->package->billing_type }})</div>
                                     <div class="text-xs text-gray-500">{{ $subscription->package ? $subscription->package->currency . ' ' . number_format($subscription->package->price, 2) : 'N/A' }}</div>
                                     @if(\App\Support\AddonCatalog::enabled())
-                                        @php $subAddons = \App\Support\AddonCatalog::statuses($subscription); @endphp
-                                        @if($subAddons)
-                                            <div class="mt-1 flex flex-wrap gap-1">
-                                                @foreach($subAddons as $saKey => $saStatus)
-                                                    <span class="px-1.5 py-0.5 rounded text-[10px] font-semibold {{ $saStatus === 'active' ? 'bg-green-100 text-green-700' : 'bg-yellow-100 text-yellow-700' }}">+ {{ \App\Support\AddonCatalog::name($saKey) }}{{ $saStatus === 'pending' ? ' (pending)' : '' }}</span>
-                                                @endforeach
-                                            </div>
-                                        @endif
+                                        @php $subAddons = \App\Support\AddonCatalog::quantities($subscription); @endphp
+                                        <div class="mt-1 flex flex-wrap gap-1">
+                                            @foreach($subAddons as $saKey => $saQty)
+                                                @if($saQty['active'])
+                                                    <span class="px-1.5 py-0.5 rounded text-[10px] font-semibold bg-green-100 text-green-700">+ {{ \App\Support\AddonCatalog::name($saKey) }}{{ $saQty['active'] > 1 ? ' ×' . $saQty['active'] : '' }}</span>
+                                                @endif
+                                                @if($saQty['pending'])
+                                                    <span class="px-1.5 py-0.5 rounded text-[10px] font-semibold bg-yellow-100 text-yellow-700">+ {{ \App\Support\AddonCatalog::name($saKey) }}{{ $saQty['pending'] > 1 ? ' ×' . $saQty['pending'] : '' }} (pending)</span>
+                                                @endif
+                                            @endforeach
+                                            @if($subscription->user_id)
+                                                <a href="{{ route('admin.subscriptions.features', $subscription) }}#addons" class="px-1.5 py-0.5 rounded text-[10px] font-semibold border border-dashed border-gray-300 text-gray-500 hover:text-orange-600 hover:border-orange-300" title="Manage add-ons">{{ $subAddons ? 'Manage' : '+ Add-on' }}</a>
+                                            @endif
+                                        </div>
                                     @endif
                                 </div>
                             </div>

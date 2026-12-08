@@ -163,7 +163,7 @@
                                                 <span class="px-1.5 py-0.5 rounded bg-purple-100 text-purple-700 text-[10px] font-semibold uppercase">Add-on only</span>
                                             @endif
                                             @foreach($pmAddons as $pmKey => $pmPrice)
-                                                <span class="px-1.5 py-0.5 rounded bg-orange-50 border border-orange-200 text-orange-700 text-[10px] font-semibold" title="{{ $payment->currency }} {{ number_format((float) $pmPrice, 2) }}">+ {{ \App\Support\AddonCatalog::name($pmKey) }}</span>
+                                                <span class="px-1.5 py-0.5 rounded bg-orange-50 border border-orange-200 text-orange-700 text-[10px] font-semibold" title="{{ $payment->currency }} {{ number_format((float) $pmPrice, 2) }}">+ {{ \App\Support\AddonCatalog::name($pmKey) }}{{ (int) ($payment->metadata['quantities'][$pmKey] ?? 1) > 1 ? ' ×' . (int) $payment->metadata['quantities'][$pmKey] : '' }}</span>
                                             @endforeach
                                         </div>
                                     @endif

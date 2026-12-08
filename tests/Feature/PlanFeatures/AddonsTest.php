@@ -126,7 +126,7 @@ class AddonsTest extends SecurityTestCase
         $this->assertStringContainsString('AI Outreach add-on (+$4/month)', PlanFeatures::lockMessage($user, 'ai_audits_monthly'));
 
         $this->actingAs($user)->get(route('user.subscription'))->assertOk()
-            ->assertSee('data-testid="addon-ai"', false)->assertSee('Add for $4/month');
+            ->assertSee('data-testid="addon-ai"', false)->assertSee('class="addon-price">$4<', false);
 
         $this->actingAs($user)->post(route('user.addons.submit'), [
             'addons' => ['ai'],
@@ -141,15 +141,7 @@ class AddonsTest extends SecurityTestCase
         $this->assertSame('active', $sub->fresh()->status);
         $this->assertFalse(PlanFeatures::enabled($user->fresh(), 'ai_sales_profile_enabled'));
 
-        // Buying it twice while it waits is refused
-        $this->actingAs($user)->post(route('user.addons.submit'), [
-            'addons' => ['ai'],
-            'payment_method_id' => $this->method()->id,
-            'screenshot' => UploadedFile::fake()->image('proof.png'),
-        ])->assertSessionHas('error');
-        $this->assertSame(1, Payment::where('user_id', $user->id)->count());
-
-        $this->actingAs($user)->get(route('user.subscription'))->assertSee('Waiting for approval');
+        $this->actingAs($user)->get(route('user.subscription'))->assertSee('1 unit waiting for approval');
 
         // Admin approves the payment on the Payments page
         $admin = $this->makeAdmin();
@@ -158,7 +150,90 @@ class AddonsTest extends SecurityTestCase
         AddonCatalog::flush();
         $this->assertTrue(PlanFeatures::enabled($user->fresh(), 'ai_sales_profile_enabled'));
         $this->assertSame(200, PlanFeatures::limit($user->fresh(), 'ai_audits_monthly'));
-        $this->actingAs($user)->get(route('user.subscription'))->assertSee('Active');
+        $this->actingAs($user)->get(route('user.subscription'))->assertSee('Active')->assertSee('Add more');
+    }
+
+    public function test_an_add_on_can_be_bought_again_and_units_add_up(): void
+    {
+        $user = $this->makeUser();
+        $sub = $this->activeSubscription($user, $this->paidPackage());
+        $admin = $this->makeAdmin();
+
+        // First AI add-on, approved
+        $this->actingAs($user)->post(route('user.addons.submit'), [
+            'addons' => ['ai'], 'payment_method_id' => $this->method()->id,
+            'screenshot' => UploadedFile::fake()->image('proof.png'),
+        ])->assertRedirect(route('user.subscription'));
+        $first = Payment::where('user_id', $user->id)->latest('id')->firstOrFail();
+        $this->actingAs($admin)->postJson(route('admin.payments.update-status', $first), ['status' => 'completed'])->assertOk();
+        AddonCatalog::flush();
+        $this->assertSame(200, PlanFeatures::limit($user->fresh(), 'ai_audits_monthly'));
+
+        // Quota used up: buy 2 more units at once
+        $this->actingAs($user)->post(route('user.addons.submit'), [
+            'addons' => ['ai'], 'quantities' => ['ai' => 2], 'payment_method_id' => $this->method()->id,
+            'screenshot' => UploadedFile::fake()->image('proof.png'),
+        ])->assertRedirect(route('user.subscription'));
+        $second = Payment::where('user_id', $user->id)->latest('id')->firstOrFail();
+        $this->assertNotSame($first->id, $second->id);
+        $this->assertEquals(8, (float) $second->amount);
+        $this->assertSame(['ai' => 2], $second->metadata['quantities']);
+        $this->assertSame(['active' => 1, 'pending' => 2], AddonCatalog::quantities($sub)['ai']);
+
+        $this->actingAs($admin)->postJson(route('admin.payments.update-status', $second), ['status' => 'completed'])->assertOk();
+        AddonCatalog::flush();
+        $user = $user->fresh();
+        $this->assertSame(600, PlanFeatures::limit($user, 'ai_audits_monthly'));
+        $this->assertSame(600, PlanFeatures::limit($user, 'ai_email_drafts_monthly'));
+        $this->assertSame(30, PlanFeatures::limit($user, 'ai_offers_monthly'));
+        // On/off features stay on, never "3"
+        $this->assertTrue(PlanFeatures::enabled($user, 'ai_sales_profile_enabled'));
+        $this->actingAs($user)->get(route('user.subscription'))->assertSee('Active × 3')->assertSee('AI Website Analyses 600/month');
+
+        // Quantity is capped
+        $this->actingAs($user)->post(route('user.addons.submit'), [
+            'addons' => ['ai'], 'quantities' => ['ai' => 99], 'payment_method_id' => $this->method()->id,
+            'screenshot' => UploadedFile::fake()->image('proof.png'),
+        ])->assertSessionHasErrors('quantities.ai');
+    }
+
+    public function test_a_yearly_plan_pays_add_ons_only_for_the_months_left(): void
+    {
+        $user = $this->makeUser();
+        $sub = $this->activeSubscription($user, $this->paidPackage('yearly', 80));
+        $sub->update(['end_date' => now()->addDays(65)]);
+
+        $this->actingAs($user)->post(route('user.addons.submit'), [
+            'addons' => ['ai'], 'payment_method_id' => $this->method()->id,
+            'screenshot' => UploadedFile::fake()->image('proof.png'),
+        ]);
+        $this->assertEquals(4 * 3, (float) Payment::where('user_id', $user->id)->value('amount'));
+    }
+
+    public function test_admin_can_give_and_remove_add_on_units(): void
+    {
+        $user = $this->makeUser();
+        $sub = $this->activeSubscription($user, $this->paidPackage());
+        $admin = $this->makeAdmin();
+
+        $this->actingAs($admin)->get(route('admin.subscriptions.features', $sub))->assertOk()->assertSee('data-testid="admin-addons"', false);
+
+        $this->actingAs($admin)->post(route('admin.subscriptions.addons.grant', $sub), ['addon_key' => 'ai', 'quantity' => 2])
+            ->assertRedirect(route('admin.subscriptions.features', $sub));
+        AddonCatalog::flush();
+        $this->assertSame(400, PlanFeatures::limit($user->fresh(), 'ai_audits_monthly'));
+        $row = SubscriptionAddon::where('subscription_id', $sub->id)->firstOrFail();
+        $this->assertSame($admin->id, (int) $row->granted_by);
+
+        $this->actingAs($admin)->get(route('admin.subscriptions.index'))->assertOk()->assertSee('+ AI Outreach ×2');
+
+        $this->actingAs($admin)->post(route('admin.subscriptions.addons.cancel', [$sub, $row->id]))->assertRedirect();
+        AddonCatalog::flush();
+        $this->assertSame(0, PlanFeatures::limit($user->fresh(), 'ai_audits_monthly'));
+
+        // Not for regular users
+        $this->actingAs($user)->post(route('admin.subscriptions.addons.grant', $sub), ['addon_key' => 'ai', 'quantity' => 1]);
+        $this->assertSame(0, SubscriptionAddon::where('subscription_id', $sub->id)->where('status', 'active')->count());
     }
 
     public function test_a_rejected_add_on_payment_cancels_the_add_on(): void

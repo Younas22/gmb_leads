@@ -420,9 +420,51 @@ class SubscriptionController extends Controller
 
         return view('admin.subscriptions.features', [
             'subscription' => $subscription,
+            'addonRows' => \App\Support\AddonCatalog::enabled()
+                ? \App\Models\SubscriptionAddon::where('subscription_id', $subscription->id)->with('payment:id,status', 'grantedBy:id,name')->latest('id')->get()
+                : collect(),
             'rows' => $this->featureRows($subscription, $overrides),
             'installed' => $installed,
         ]);
+    }
+
+    /** Give add-on units to this subscription by hand (active at once; no payment needed). */
+    public function grantAddon(Request $request, Subscription $subscription)
+    {
+        abort_unless(\App\Support\AddonCatalog::enabled() && $subscription->user_id, 404);
+
+        $data = $request->validate([
+            'addon_key' => ['required', 'string', \Illuminate\Validation\Rule::in(array_keys(\App\Support\AddonCatalog::all()))],
+            'quantity' => ['required', 'integer', 'min:1', 'max:' . \App\Support\AddonCatalog::MAX_QUANTITY],
+            'amount' => ['nullable', 'numeric', 'min:0', 'max:1000000'],
+        ]);
+
+        \App\Models\SubscriptionAddon::createRow([
+            'subscription_id' => $subscription->id,
+            'user_id' => $subscription->user_id,
+            'addon_key' => $data['addon_key'],
+            'quantity' => (int) $data['quantity'],
+            'amount' => (float) ($data['amount'] ?? 0),
+            'status' => 'active',
+            'with_plan' => false,
+            'granted_by' => $request->user()->id,
+            'activated_at' => now(),
+        ]);
+        \App\Support\AddonCatalog::flush();
+
+        return redirect()->route('admin.subscriptions.features', $subscription)
+            ->with('success', \App\Support\AddonCatalog::name($data['addon_key']) . ' x' . $data['quantity'] . ' added and active now.');
+    }
+
+    /** Switch off one add-on purchase of this subscription (its payment is not changed). */
+    public function cancelAddon(Subscription $subscription, int $addon)
+    {
+        $row = \App\Models\SubscriptionAddon::where('subscription_id', $subscription->id)->findOrFail($addon);
+        $row->update(['status' => 'cancelled']);
+        \App\Support\AddonCatalog::flush();
+
+        return redirect()->route('admin.subscriptions.features', $subscription)
+            ->with('success', $row->name . ' removed from this subscription.');
     }
 
     public function updateFeatures(Request $request, Subscription $subscription)

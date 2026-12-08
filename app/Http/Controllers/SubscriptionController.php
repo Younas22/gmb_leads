@@ -321,15 +321,17 @@ class SubscriptionController extends Controller
             'screenshot'        => 'required|file|image|mimes:jpg,jpeg,png,gif,webp|extensions:jpg,jpeg,png,gif,webp|max:5120',
             'addons'            => 'nullable|array|max:10',
             'addons.*'          => 'string|max:32',
+            'quantities'        => 'nullable|array',
+            'quantities.*'      => 'nullable|integer|min:1|max:' . AddonCatalog::MAX_QUANTITY,
         ]);
         $package = Package::find($request->package_id);
 
         // Paid add-ons chosen on the pricing card (only on paid packages). Prices come from the
         // server, never from the form: monthly price, x 12 on a yearly plan.
-        $addons = AddonCatalog::availableFor($package) ? AddonCatalog::clean($request->input('addons')) : [];
+        $addons = AddonCatalog::availableFor($package) ? AddonCatalog::cleanQuantities($request->input('addons'), $request->input('quantities')) : [];
         $addonPrices = [];
-        foreach ($addons as $key) {
-            $addonPrices[$key] = AddonCatalog::price($key, $package);
+        foreach ($addons as $key => $qty) {
+            $addonPrices[$key] = round(AddonCatalog::price($key, $package) * $qty, 2);
         }
         $total = round((float) $package->price + array_sum($addonPrices), 2);
 
@@ -337,7 +339,7 @@ class SubscriptionController extends Controller
         // and only viewable by admins through admin.payments.screenshot.
         $screenshotPath = \App\Support\SecureUpload::storePrivate($request->file('screenshot'), 'payments');
 
-        DB::transaction(function () use ($package, $user, $request, $screenshotPath, $addonPrices, $total) {
+        DB::transaction(function () use ($package, $user, $request, $screenshotPath, $addons, $addonPrices, $total) {
             // Pending subscription banao
             $subscription = Subscription::create([
                 'package_id'        => $package->id,
@@ -357,16 +359,17 @@ class SubscriptionController extends Controller
                 'currency'          => $package->currency ?? 'PKR',
                 'status'            => 'pending',
                 'screenshot'        => $screenshotPath,
-                'metadata'          => $addonPrices ? ['type' => 'plan', 'plan_price' => (float) $package->price, 'addons' => $addonPrices] : null,
+                'metadata'          => $addonPrices ? ['type' => 'plan', 'plan_price' => (float) $package->price, 'addons' => $addonPrices, 'quantities' => $addons] : null,
             ]);
 
             // Add-ons wait with the plan; they turn on when the admin activates it
             foreach ($addonPrices as $key => $price) {
-                SubscriptionAddon::create([
+                SubscriptionAddon::createRow([
                     'subscription_id' => $subscription->id,
                     'user_id'         => $user->id,
                     'payment_id'      => $payment->id,
                     'addon_key'       => $key,
+                    'quantity'        => $addons[$key],
                     'amount'          => $price,
                     'status'          => 'pending',
                     'with_plan'       => true,
@@ -382,7 +385,9 @@ class SubscriptionController extends Controller
 
     /**
      * Buy paid add-ons for the plan the user already has (payment screenshot, admin approves).
-     * The add-on lasts until that plan ends. A yearly plan pays the monthly price x 12.
+     * An add-on can be bought again at any time (e.g. when a monthly quota runs out): units add up,
+     * so AI Outreach x2 gives 400 analyses/month. It lasts until that plan ends and costs the
+     * monthly price x the months left on the plan (at least one) x the quantity.
      */
     public function submitAddonPayment(Request $request)
     {
@@ -395,6 +400,8 @@ class SubscriptionController extends Controller
         $request->validate([
             'addons'            => 'required|array|min:1|max:10',
             'addons.*'          => 'string|max:32',
+            'quantities'        => 'nullable|array',
+            'quantities.*'      => 'nullable|integer|min:1|max:' . AddonCatalog::MAX_QUANTITY,
             'payment_method_id' => 'required|exists:payment_methods,id',
             'screenshot'        => 'required|file|image|mimes:jpg,jpeg,png,gif,webp|extensions:jpg,jpeg,png,gif,webp|max:5120',
         ]);
@@ -410,22 +417,20 @@ class SubscriptionController extends Controller
             return redirect()->route('user.subscription')->with('error', 'Add-ons can be added to an active paid plan. Please choose a plan first.');
         }
 
-        // Skip add-ons the plan already has or that are waiting for approval
-        $have = array_keys(AddonCatalog::statuses($subscription));
-        $addons = array_values(array_diff(AddonCatalog::clean($request->input('addons')), $have));
+        $addons = AddonCatalog::cleanQuantities($request->input('addons'), $request->input('quantities'));
         if (!$addons) {
-            return redirect()->route('user.subscription')->with('error', 'You already have these add-ons (or they are waiting for approval).');
+            return redirect()->route('user.subscription')->with('error', 'Please choose an add-on.');
         }
 
         $prices = [];
-        foreach ($addons as $key) {
-            $prices[$key] = AddonCatalog::price($key, $subscription->package);
+        foreach ($addons as $key => $qty) {
+            $prices[$key] = AddonCatalog::priceForRunning($key, $subscription, $qty);
         }
         $total = round(array_sum($prices), 2);
 
         $screenshotPath = \App\Support\SecureUpload::storePrivate($request->file('screenshot'), 'payments');
 
-        DB::transaction(function () use ($subscription, $user, $request, $screenshotPath, $prices, $total) {
+        DB::transaction(function () use ($subscription, $user, $request, $screenshotPath, $addons, $prices, $total) {
             $payment = Payment::create([
                 'subscription_id'   => $subscription->id,
                 'user_id'           => $user->id,
@@ -434,16 +439,17 @@ class SubscriptionController extends Controller
                 'currency'          => $subscription->package->currency ?? 'PKR',
                 'status'            => 'pending',
                 'screenshot'        => $screenshotPath,
-                'notes'             => 'Add-on: ' . implode(', ', array_map([AddonCatalog::class, 'name'], array_keys($prices))),
-                'metadata'          => ['type' => 'addon', 'addons' => $prices],
+                'notes'             => 'Add-on: ' . implode(', ', array_map(fn ($k) => AddonCatalog::name($k) . ($addons[$k] > 1 ? ' x' . $addons[$k] : ''), array_keys($prices))),
+                'metadata'          => ['type' => 'addon', 'addons' => $prices, 'quantities' => $addons, 'months' => AddonCatalog::monthsLeft($subscription)],
             ]);
 
             foreach ($prices as $key => $price) {
-                SubscriptionAddon::create([
+                SubscriptionAddon::createRow([
                     'subscription_id' => $subscription->id,
                     'user_id'         => $user->id,
                     'payment_id'      => $payment->id,
                     'addon_key'       => $key,
+                    'quantity'        => $addons[$key],
                     'amount'          => $price,
                     'status'          => 'pending',
                     'with_plan'       => false,

@@ -13,9 +13,14 @@ use Illuminate\Support\Facades\Schema;
  */
 final class AddonCatalog
 {
+    /** Most units of one add-on in one purchase (a user can buy again for more). */
+    public const MAX_QUANTITY = 10;
+
     private static ?bool $installed = null;
 
-    /** subscription id => [addon_key => status] */
+    private static ?bool $quantityInstalled = null;
+
+    /** subscription id => [addon_key => ['active' => units, 'pending' => units]] */
     private static array $cache = [];
 
     public static function enabled(): bool
@@ -26,6 +31,12 @@ final class AddonCatalog
     public static function installed(): bool
     {
         return self::$installed ??= Schema::hasTable('subscription_addons');
+    }
+
+    /** The quantity column exists (older databases: every row counts as one unit). */
+    public static function quantityInstalled(): bool
+    {
+        return self::$quantityInstalled ??= self::installed() && Schema::hasColumn('subscription_addons', 'quantity');
     }
 
     /** @return array<string, array> key => config */
@@ -81,6 +92,64 @@ final class AddonCatalog
         return array_values(array_unique(array_filter(array_map('strval', $keys), fn ($k) => self::exists($k))));
     }
 
+    /**
+     * [addon_key => quantity] from a form: addons[] (each key once) and optional quantities[key].
+     * Unknown keys are dropped; a quantity is kept between 1 and MAX_QUANTITY.
+     */
+    public static function cleanQuantities($keys, $quantities = []): array
+    {
+        $quantities = is_array($quantities) ? $quantities : [];
+        $out = [];
+        foreach (self::clean($keys) as $key) {
+            $out[$key] = max(1, min(self::MAX_QUANTITY, (int) ($quantities[$key] ?? 1)));
+        }
+
+        return $out;
+    }
+
+    /** Months left on a running plan that a new add-on pays for (1..12, at least one). */
+    public static function monthsLeft(Subscription $subscription): int
+    {
+        $full = self::months($subscription->package);
+        if (!$subscription->end_date) {
+            return $full;
+        }
+
+        $days = max(0, now()->startOfDay()->diffInDays($subscription->end_date->copy()->startOfDay(), false));
+
+        return max(1, min($full, (int) ceil($days / 30)));
+    }
+
+    /** What units of an add-on cost when added to a running plan: monthly price x months left x quantity. */
+    public static function priceForRunning(string $key, Subscription $subscription, int $quantity = 1): float
+    {
+        return round(self::monthlyPrice($key) * self::monthsLeft($subscription) * max(1, $quantity), 2);
+    }
+
+    /** The add-on's display lines with numbers multiplied by the quantity ('200/month' x2 = '400/month'). */
+    public static function lines(string $key, int $quantity = 1): array
+    {
+        return array_map(function ($line) use ($quantity) {
+            [$label, $value] = $line + [null, null];
+            if ($value !== null && $quantity > 1 && preg_match('/^([\d,]+)(.*)$/', (string) $value, $m)) {
+                $value = number_format((int) str_replace(',', '', $m[1]) * $quantity) . $m[2];
+            }
+
+            return [$label, $value];
+        }, (array) config("addons.items.{$key}.lines", []));
+    }
+
+    /** A feature value an add-on gives for this many units: numeric limits multiply, on/off stays on. */
+    public static function scaledValue(string $featureKey, string $value, int $quantity): string
+    {
+        $isLimit = (PlanFeatureCatalog::FEATURES[$featureKey][2] ?? null) === 'value';
+        if (!$isLimit || $quantity <= 1 || !is_numeric($value)) {
+            return $value;
+        }
+
+        return (string) ((int) $value * $quantity);
+    }
+
     /** The add-on that switches on this feature key, or null. */
     public static function addonForFeature(string $featureKey): ?string
     {
@@ -105,8 +174,14 @@ final class AddonCatalog
         return null;
     }
 
-    /** [addon_key => status] of one subscription ('active' or 'pending'). */
+    /** [addon_key => status] of one subscription ('active' wins over 'pending'). */
     public static function statuses(Subscription $subscription): array
+    {
+        return array_map(fn ($q) => $q['active'] > 0 ? 'active' : 'pending', self::quantities($subscription));
+    }
+
+    /** [addon_key => ['active' => units, 'pending' => units]] of one subscription (only add-ons it has). */
+    public static function quantities(Subscription $subscription): array
     {
         if (!self::enabled()) {
             return [];
@@ -116,16 +191,21 @@ final class AddonCatalog
 
         if (!isset(self::$cache[$subscription->id])) {
             $out = [];
+            $hasQty = self::quantityInstalled();
             foreach (SubscriptionAddon::where('subscription_id', $subscription->id)->whereIn('status', ['active', 'pending'])->get() as $a) {
-                // 'active' wins over a second, pending row for the same add-on
-                if (($out[$a->addon_key] ?? null) !== 'active') {
-                    $out[$a->addon_key] = $a->status;
-                }
+                $out[$a->addon_key] ??= ['active' => 0, 'pending' => 0];
+                $out[$a->addon_key][$a->status] += $hasQty ? max(1, (int) $a->quantity) : 1;
             }
             self::$cache[$subscription->id] = $out;
         }
 
         return self::$cache[$subscription->id];
+    }
+
+    /** Active units of one add-on (0 = not active). */
+    public static function activeQuantity(Subscription $subscription, string $key): int
+    {
+        return self::quantities($subscription)[$key]['active'] ?? 0;
     }
 
     public static function isActive(Subscription $subscription, string $key): bool
@@ -165,7 +245,7 @@ final class AddonCatalog
             return null;
         }
 
-        $value = (string) config("addons.items.{$addon}.features.{$featureKey}");
+        $value = self::scaledValue($featureKey, (string) config("addons.items.{$addon}.features.{$featureKey}"), self::activeQuantity($subscription, $addon));
 
         return (object) [
             'feature_key' => $featureKey,
@@ -174,6 +254,7 @@ final class AddonCatalog
             'is_locked' => false,
             'lock_message' => null,
             'from_addon' => $addon,
+            'addon_quantity' => self::activeQuantity($subscription, $addon),
         ];
     }
 

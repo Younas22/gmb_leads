@@ -493,6 +493,8 @@ Route::middleware(['web', 'auth'])->group(function () {
         Route::get('/subscriptions/{subscription}/devices', [AdminSubscriptionController::class, 'devices'])->name('subscriptions.devices');
         Route::get('/subscriptions/{subscription}/features', [AdminSubscriptionController::class, 'features'])->name('subscriptions.features');
         Route::put('/subscriptions/{subscription}/features', [AdminSubscriptionController::class, 'updateFeatures'])->name('subscriptions.features.update');
+        Route::post('/subscriptions/{subscription}/addons', [AdminSubscriptionController::class, 'grantAddon'])->name('subscriptions.addons.grant');
+        Route::post('/subscriptions/{subscription}/addons/{addon}/cancel', [AdminSubscriptionController::class, 'cancelAddon'])->whereNumber('addon')->name('subscriptions.addons.cancel');
         Route::delete('/devices/{device}', [AdminSubscriptionController::class, 'destroyDevice'])->name('devices.destroy');
 
         // Payments

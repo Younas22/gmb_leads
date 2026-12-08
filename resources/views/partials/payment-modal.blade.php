@@ -168,13 +168,19 @@
         if (b) lastPlanButton = b;
     }, true);
 
-    function setAddons(keys) {
+    function setAddons(keys, quantities) {
         var box = document.getElementById('formAddons');
         box.innerHTML = '';
+        quantities = quantities || {};
         keys.forEach(function (k) {
             var i = document.createElement('input');
             i.type = 'hidden'; i.name = 'addons[]'; i.value = k;
             box.appendChild(i);
+            if (quantities[k] > 1) {
+                var q = document.createElement('input');
+                q.type = 'hidden'; q.name = 'quantities[' + k + ']'; q.value = quantities[k];
+                box.appendChild(q);
+            }
         });
         var label = document.getElementById('modalAddons');
         label.textContent = keys.length ? '+ ' + keys.map(function (k) { return addonNames[k] || k; }).join(', ') : '';
@@ -192,11 +198,11 @@
     }
 
     // Buy add-ons for the plan the user already has (subscription page)
-    window.openAddonPayment = function(addonKeys, label, price) {
+    window.openAddonPayment = function(addonKeys, label, price, quantities) {
         var form = document.getElementById('paymentForm');
         form.action = form.dataset.addonAction;
         document.getElementById('formPackageId').value = '';
-        setAddons(addonKeys);
+        setAddons(addonKeys, quantities);
         document.getElementById('modalAddons').classList.add('hidden');
         showModal(label, price);
     };

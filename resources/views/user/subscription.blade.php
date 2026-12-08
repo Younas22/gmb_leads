@@ -172,47 +172,79 @@
 
                 @if($currentPlan && $currentPlan['is_active'] && \App\Support\AddonCatalog::availableFor($currentPlan['package']))
                     @php
-                        $myAddonStatus = \App\Support\AddonCatalog::statuses($currentPlan['subscription']);
-                        $myYearly = \App\Support\AddonCatalog::months($currentPlan['package']) === 12;
+                        $mySub = $currentPlan['subscription'];
+                        $myAddonQty = \App\Support\AddonCatalog::quantities($mySub);
+                        $myMonthsLeft = \App\Support\AddonCatalog::monthsLeft($mySub);
                         $myFmt = function ($v) { $v = (float) $v; return number_format($v, floor($v) == $v ? 0 : 2); };
                     @endphp
-                    <!-- Paid add-ons for the current plan -->
+                    <!-- Paid add-ons for the current plan: buy once or many times; units add up -->
                     <div class="px-4 py-3 border-b border-slate-100" id="plan-addons">
-                        <div class="flex items-center justify-between gap-2 mb-2">
+                        <div class="flex flex-wrap items-center justify-between gap-2 mb-2">
                             <p class="text-[13px] font-semibold text-gray-900"><i class="fas fa-puzzle-piece text-orange-500 mr-1.5"></i>Add-ons</p>
-                            <p class="text-[11.5px] text-gray-400">Monthly limits reset every month{{ $currentPlan['end_date'] ? ' · active until ' . $currentPlan['end_date']->format('M d, Y') : '' }}</p>
+                            <p class="text-[11.5px] text-gray-400">Monthly limits reset every month{{ $currentPlan['end_date'] ? ' · active until ' . $currentPlan['end_date']->format('M d, Y') : '' }} · Used up a limit? Add more any time.</p>
                         </div>
                         <div class="grid sm:grid-cols-3 gap-2.5">
                             @foreach(\App\Support\AddonCatalog::all() as $adKey => $adon)
                                 @php
-                                    $adStatus = $myAddonStatus[$adKey] ?? null;
+                                    $adActive = $myAddonQty[$adKey]['active'] ?? 0;
+                                    $adPending = $myAddonQty[$adKey]['pending'] ?? 0;
                                     $adMonthly = \App\Services\CurrencyHelper::convert(\App\Support\AddonCatalog::monthlyPrice($adKey), $currency);
-                                    $adCharge = \App\Services\CurrencyHelper::convert(\App\Support\AddonCatalog::price($adKey, $currentPlan['package']), $currency);
+                                    // One unit for the rest of this plan (monthly price x months left)
+                                    $adUnit = \App\Services\CurrencyHelper::convert(\App\Support\AddonCatalog::priceForRunning($adKey, $mySub, 1), $currency);
                                 @endphp
-                                <div class="rounded-xl border p-3 flex flex-col {{ $adStatus === 'active' ? 'border-green-300 bg-green-50/40' : 'border-slate-200' }}" data-testid="addon-{{ $adKey }}">
+                                <div class="rounded-xl border p-3 flex flex-col {{ $adActive ? 'border-green-300 bg-green-50/40' : 'border-slate-200' }}" data-testid="addon-{{ $adKey }}">
                                     <div class="flex items-start justify-between gap-2">
                                         <span class="text-[13px] font-semibold text-gray-900">{{ $adon['name'] }}</span>
                                         <span class="text-[12px] font-bold text-orange-500 whitespace-nowrap">+{{ $currency['symbol'] }}{{ $myFmt($adMonthly) }}<span class="font-medium text-gray-500">/month</span></span>
                                     </div>
-                                    <ul class="mt-1.5 mb-3 space-y-0.5 text-[11.5px] text-gray-500 flex-1">
-                                        @foreach($adon['lines'] ?? [] as [$adLine, $adVal])
+                                    <p class="text-[11px] text-gray-400 mt-0.5">Per unit:</p>
+                                    <ul class="mt-0.5 mb-2 space-y-0.5 text-[11.5px] text-gray-500">
+                                        @foreach(\App\Support\AddonCatalog::lines($adKey) as [$adLine, $adVal])
                                             <li><i class="fas fa-check text-[9px] text-orange-400 mr-1"></i>{{ $adLine }}@if($adVal): <strong class="text-gray-700">{{ $adVal }}</strong>@endif</li>
                                         @endforeach
                                     </ul>
-                                    @if($adStatus === 'active')
-                                        <span class="inline-flex items-center justify-center gap-1 py-1.5 rounded-lg bg-green-100 text-green-700 text-[12px] font-semibold"><i class="fas fa-circle-check"></i> Active</span>
-                                    @elseif($adStatus === 'pending')
-                                        <span class="inline-flex items-center justify-center gap-1 py-1.5 rounded-lg bg-yellow-100 text-yellow-700 text-[12px] font-semibold"><i class="fas fa-clock"></i> Waiting for approval</span>
-                                    @else
-                                        <button type="button" class="ui-btn ui-sm w-full justify-center"
-                                                onclick="openAddonPayment([@js($adKey)], @js($adon['name'] . ' add-on'), {{ $adCharge }})">
-                                            <i class="fas fa-plus mr-1 text-xs"></i>Add for {{ $currency['symbol'] }}{{ $myFmt($adCharge) }}{{ $myYearly ? '/year' : '/month' }}
-                                        </button>
+                                    @if($adActive)
+                                        <div class="mb-2 rounded-lg bg-green-100 text-green-800 px-2.5 py-1.5 text-[11.5px]" data-testid="addon-{{ $adKey }}-active">
+                                            <p class="font-semibold"><i class="fas fa-circle-check mr-1"></i>Active{{ $adActive > 1 ? ' × ' . $adActive : '' }}</p>
+                                            @if($adActive > 1)
+                                                <p class="mt-0.5">You now get: {{ collect(\App\Support\AddonCatalog::lines($adKey, $adActive))->filter(fn ($l) => $l[1])->map(fn ($l) => $l[0] . ' ' . $l[1])->implode(' · ') }}</p>
+                                            @endif
+                                        </div>
                                     @endif
+                                    @if($adPending)
+                                        <p class="mb-2 rounded-lg bg-yellow-100 text-yellow-800 px-2.5 py-1.5 text-[11.5px] font-semibold"><i class="fas fa-clock mr-1"></i>{{ $adPending }} unit{{ $adPending > 1 ? 's' : '' }} waiting for approval</p>
+                                    @endif
+                                    <div class="mt-auto flex items-center gap-2" data-addon-buy="{{ $adKey }}" data-unit="{{ $adUnit }}">
+                                        <div class="inline-flex items-center rounded-lg border border-slate-200 bg-white" role="group" aria-label="Quantity">
+                                            <button type="button" class="w-7 h-8 text-slate-500 hover:text-slate-900" onclick="addonQty(this, -1)" aria-label="Less">−</button>
+                                            <span class="addon-qty w-6 text-center text-[13px] font-semibold text-gray-900" data-testid="addon-{{ $adKey }}-qty">1</span>
+                                            <button type="button" class="w-7 h-8 text-slate-500 hover:text-slate-900" onclick="addonQty(this, 1)" aria-label="More">+</button>
+                                        </div>
+                                        <button type="button" class="ui-btn ui-sm flex-1 justify-center"
+                                                onclick="buyAddon(this.closest('[data-addon-buy]'), @js($adon['name']))">
+                                            <i class="fas fa-plus mr-1 text-xs"></i>{{ $adActive || $adPending ? 'Add more' : 'Add' }} · <span class="addon-price">{{ $currency['symbol'] }}{{ $myFmt($adUnit) }}</span>
+                                        </button>
+                                    </div>
+                                    <p class="mt-1 text-[10.5px] text-gray-400">{{ $myMonthsLeft > 1 ? 'For the ' . $myMonthsLeft . ' months left on your plan' : 'Until your plan ends' }}</p>
                                 </div>
                             @endforeach
                         </div>
                     </div>
+                    <script>
+                        // Add-on cards: pick how many units, then open the payment modal with that quantity
+                        window.addonQty = function (btn, step) {
+                            var box = btn.closest('[data-addon-buy]'), el = box.querySelector('.addon-qty');
+                            var q = Math.max(1, Math.min({{ \App\Support\AddonCatalog::MAX_QUANTITY }}, (parseInt(el.textContent, 10) || 1) + step));
+                            el.textContent = q;
+                            var total = Math.round(parseFloat(box.dataset.unit) * q * 100) / 100;
+                            box.querySelector('.addon-price').textContent = @js($currency['symbol']) + total.toLocaleString(undefined, {maximumFractionDigits: 2});
+                        };
+                        window.buyAddon = function (box, name) {
+                            var q = parseInt(box.querySelector('.addon-qty').textContent, 10) || 1;
+                            var qty = {}; qty[box.dataset.addonBuy] = q;
+                            openAddonPayment([box.dataset.addonBuy], name + ' add-on' + (q > 1 ? ' × ' + q : ''), Math.round(parseFloat(box.dataset.unit) * q * 100) / 100, qty);
+                        };
+                    </script>
                 @endif
 
                 @if($currentPlan)

@@ -60,10 +60,93 @@
         </div>
     @endif
 
+    @if(session('success'))
+        <div class="mb-5 rounded-xl border border-green-200 bg-green-50 px-4 py-3 text-sm text-green-800"><i class="fas fa-circle-check mr-1" aria-hidden="true"></i>{{ session('success') }}</div>
+    @endif
+
     @if($errors->any())
         <div class="mb-5 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800">
             @foreach($errors->all() as $error)<p>{{ $error }}</p>@endforeach
         </div>
+    @endif
+
+    @if(\App\Support\AddonCatalog::enabled())
+        @php
+            $adQty = \App\Support\AddonCatalog::quantities($subscription);
+            $adHasQty = \App\Support\AddonCatalog::quantityInstalled();
+        @endphp
+        {{-- Paid add-ons of this subscription: totals, every purchase, give more by hand, remove --}}
+        <section class="bg-white rounded-2xl border border-gray-200 mb-5 overflow-hidden" id="addons" data-testid="admin-addons">
+            <h2 class="px-5 py-3 border-b border-gray-100 bg-gray-50 text-sm font-semibold text-gray-800"><i class="fas fa-puzzle-piece text-orange-500 mr-1.5" aria-hidden="true"></i>Add-ons</h2>
+            <div class="p-5 space-y-4">
+                <div class="grid sm:grid-cols-3 gap-3">
+                    @foreach(\App\Support\AddonCatalog::all() as $akey => $acfg)
+                        @php $aAct = $adQty[$akey]['active'] ?? 0; $aPen = $adQty[$akey]['pending'] ?? 0; @endphp
+                        <div class="rounded-xl border p-3 {{ $aAct ? 'border-green-300 bg-green-50/50' : 'border-gray-200' }}">
+                            <p class="text-sm font-semibold text-gray-900">{{ $acfg['name'] }}</p>
+                            <p class="text-xs mt-0.5 {{ $aAct ? 'text-green-700' : 'text-gray-500' }}">{{ $aAct ? 'Active × ' . $aAct : 'Not active' }}@if($aPen) · <span class="text-yellow-700">{{ $aPen }} pending payment</span>@endif</p>
+                            @if($aAct)
+                                <p class="text-[11px] text-gray-500 mt-1">{{ collect(\App\Support\AddonCatalog::lines($akey, $aAct))->filter(fn ($l) => $l[1])->map(fn ($l) => $l[0] . ': ' . $l[1])->implode(' · ') }}</p>
+                            @endif
+                        </div>
+                    @endforeach
+                </div>
+
+                <form method="POST" action="{{ route('admin.subscriptions.addons.grant', $subscription) }}" class="flex flex-wrap items-end gap-2 rounded-xl bg-gray-50 border border-gray-200 p-3">
+                    @csrf
+                    <label class="text-xs text-gray-600">Add-on
+                        <select name="addon_key" class="mt-1 block border border-gray-300 rounded-lg px-2 py-1.5 text-sm">
+                            @foreach(\App\Support\AddonCatalog::all() as $akey => $acfg)<option value="{{ $akey }}">{{ $acfg['name'] }}</option>@endforeach
+                        </select>
+                    </label>
+                    <label class="text-xs text-gray-600">Quantity
+                        <input type="number" name="quantity" value="1" min="1" max="{{ \App\Support\AddonCatalog::MAX_QUANTITY }}" class="mt-1 block w-20 border border-gray-300 rounded-lg px-2 py-1.5 text-sm" @disabled(!$adHasQty)>
+                        @if(!$adHasQty)<input type="hidden" name="quantity" value="1">@endif
+                    </label>
+                    <label class="text-xs text-gray-600">Amount received (optional)
+                        <input type="number" name="amount" step="0.01" min="0" placeholder="0" class="mt-1 block w-32 border border-gray-300 rounded-lg px-2 py-1.5 text-sm">
+                    </label>
+                    <button type="submit" class="h-9 px-4 rounded-lg bg-orange-500 hover:bg-orange-600 text-white text-sm font-semibold"><i class="fas fa-plus mr-1" aria-hidden="true"></i>Give add-on</button>
+                    <p class="w-full text-[11px] text-gray-500">Active at once, until this subscription ends. Limits add up: AI Outreach × 2 = 400 analyses/month. Paid add-ons the user buys turn on when you approve their payment.@if(!$adHasQty) <strong class="text-amber-700">Run php artisan migrate to allow quantities.</strong>@endif</p>
+                </form>
+
+                @if($addonRows->isNotEmpty())
+                    <div class="overflow-x-auto">
+                        <table class="min-w-full text-sm">
+                            <thead class="text-xs text-gray-500 text-left">
+                                <tr><th class="py-2 pr-3">Date</th><th class="py-2 pr-3">Add-on</th><th class="py-2 pr-3">Qty</th><th class="py-2 pr-3">Amount</th><th class="py-2 pr-3">Source</th><th class="py-2 pr-3">Status</th><th></th></tr>
+                            </thead>
+                            <tbody class="divide-y divide-gray-100">
+                                @foreach($addonRows as $ar)
+                                    <tr>
+                                        <td class="py-2 pr-3 whitespace-nowrap text-gray-600">{{ $ar->created_at?->format('M d, Y') }}</td>
+                                        <td class="py-2 pr-3 font-medium text-gray-900">{{ $ar->name }}</td>
+                                        <td class="py-2 pr-3">× {{ $adHasQty ? max(1, (int) $ar->quantity) : 1 }}</td>
+                                        <td class="py-2 pr-3 whitespace-nowrap">{{ $subscription->package->currency ?? '' }} {{ number_format((float) $ar->amount, 2) }}</td>
+                                        <td class="py-2 pr-3 text-gray-600 whitespace-nowrap">
+                                            @if($adHasQty && $ar->granted_by) Given by {{ $ar->grantedBy?->name ?? 'admin' }}
+                                            @elseif($ar->payment_id) Payment #{{ $ar->payment_id }}{{ $ar->with_plan ? ' (with plan)' : '' }}
+                                            @else — @endif
+                                        </td>
+                                        <td class="py-2 pr-3">
+                                            <span class="px-1.5 py-0.5 rounded text-[11px] font-semibold {{ ['active' => 'bg-green-100 text-green-700', 'pending' => 'bg-yellow-100 text-yellow-700'][$ar->status] ?? 'bg-gray-100 text-gray-500' }}">{{ ucfirst($ar->status) }}</span>
+                                        </td>
+                                        <td class="py-2 text-right">
+                                            @if(in_array($ar->status, ['active', 'pending'], true))
+                                                <form method="POST" action="{{ route('admin.subscriptions.addons.cancel', [$subscription, $ar->id]) }}" onsubmit="return confirm('Remove this add-on from the subscription? The user loses its limits at once.')">
+                                                    @csrf
+                                                    <button type="submit" class="text-xs text-red-600 hover:text-red-800"><i class="fas fa-xmark mr-0.5" aria-hidden="true"></i>Remove</button>
+                                                </form>
+                                            @endif
+                                        </td>
+                                    </tr>
+                                @endforeach
+                            </tbody>
+                        </table>
+                    </div>
+                @endif
+            </div>
+        </section>
     @endif
 
     <form method="POST" action="{{ route('admin.subscriptions.features.update', $subscription) }}">

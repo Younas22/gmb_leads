@@ -11,9 +11,10 @@ use Illuminate\Database\Eloquent\Model;
  */
 class SubscriptionAddon extends Model
 {
-    protected $fillable = ['subscription_id', 'user_id', 'payment_id', 'addon_key', 'amount', 'status', 'with_plan', 'activated_at'];
+    protected $fillable = ['subscription_id', 'user_id', 'payment_id', 'addon_key', 'quantity', 'amount', 'status', 'with_plan', 'granted_by', 'activated_at'];
 
     protected $casts = [
+        'quantity' => 'integer',
         'amount' => 'decimal:2',
         'activated_at' => 'datetime',
         'with_plan' => 'boolean',
@@ -27,6 +28,21 @@ class SubscriptionAddon extends Model
     public function payment()
     {
         return $this->belongsTo(Payment::class);
+    }
+
+    /** Create a row; the quantity is only stored once its column exists (migration run). */
+    public static function createRow(array $attributes): self
+    {
+        if (!AddonCatalog::quantityInstalled()) {
+            unset($attributes['quantity'], $attributes['granted_by']);
+        }
+
+        return static::create($attributes);
+    }
+
+    public function grantedBy()
+    {
+        return $this->belongsTo(User::class, 'granted_by');
     }
 
     public function getNameAttribute(): string
