@@ -44,9 +44,9 @@
             <div id="hp-video" class="w-full max-w-[640px] mx-auto scroll-mt-24">
                 <div class="relative rounded-2xl overflow-hidden bg-black aspect-video border-[1.5px] border-[#111111] shadow-[0_18px_40px_-18px_rgba(17,17,17,.35)]">
                     <video class="absolute inset-0 w-full h-full object-contain bg-black" controls playsinline preload="metadata"
-                           poster="{{ asset('videos/customernearme-explainer.jpg') }}"
+                           poster="{{ asset('public/videos/customernearme-explainer.jpg') }}"
                            aria-label="{{ \App\Models\Setting::get('site_name', 'CustomerNearme') }} product demo">
-                        <source src="{{ asset('videos/customernearme-explainer.mp4') }}" type="video/mp4">
+                        <source src="{{ asset('public/videos/customernearme-explainer.mp4') }}" type="video/mp4">
                     </video>
                 </div>
             </div>
