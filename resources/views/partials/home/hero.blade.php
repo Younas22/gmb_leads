@@ -43,10 +43,11 @@
             <!-- Product demo video, playing right in the hero -->
             <div id="hp-video" class="w-full max-w-[640px] mx-auto scroll-mt-24">
                 <div class="relative rounded-2xl overflow-hidden bg-black aspect-video border-[1.5px] border-[#111111] shadow-[0_18px_40px_-18px_rgba(17,17,17,.35)]">
-                    <iframe class="absolute inset-0 w-full h-full" title="{{ \App\Models\Setting::get('site_name', 'CustomerNearme') }} product demo"
-                            src="https://www.youtube.com/embed/PuvIv2q_TdI?rel=0&modestbranding=1"
-                            allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
-                            referrerpolicy="strict-origin-when-cross-origin" allowfullscreen></iframe>
+                    <video class="absolute inset-0 w-full h-full object-contain bg-black" controls playsinline preload="metadata"
+                           poster="{{ asset('videos/customernearme-explainer.jpg') }}"
+                           aria-label="{{ \App\Models\Setting::get('site_name', 'CustomerNearme') }} product demo">
+                        <source src="{{ asset('videos/customernearme-explainer.mp4') }}" type="video/mp4">
+                    </video>
                 </div>
             </div>
         </div>

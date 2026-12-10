@@ -22,7 +22,7 @@ class HomePageTest extends SecurityTestCase
         $this->get('/')->assertOk()
             ->assertSee('href="' . route('auth.show') . '"', false)
             ->assertSee('href="#hp-video"', false)
-            ->assertSee('src="https://www.youtube.com/embed/PuvIv2q_TdI', false)
+            ->assertSee('videos/customernearme-explainer.mp4', false)
             ->assertSee('Get Started Free')
             ->assertSee('Watch Demo');
     }
