@@ -278,7 +278,10 @@ public function index(Request $request)
     }
 
     // Apply folder filter
-    if ($folderId) {
+    if ($folderId === 'none') {
+        // Leads that are not in any folder yet, so they can be selected and moved into one
+        $query->whereDoesntHave('folders');
+    } elseif ($folderId) {
         $query->whereHas('folders', function ($q) use ($folderId) {
             $q->where('lead_folders.id', $folderId);
         });
@@ -324,13 +327,16 @@ public function index(Request $request)
         ->withCount('leads')
         ->orderBy('name')
         ->get();
+    $noFolderCount = $folders->isNotEmpty()
+        ? SavedLead::whereIn('user_id', $userIds)->whereDoesntHave('folders')->count()
+        : 0;
 
     return view('user.leads', compact(
         'countries', 'user', 'leads', 'stats', 'categoryStats',
         'search', 'countryId', 'stateId', 'cityId',
         'status', 'rating', 'lastReview', 'reviewsCount',
         'hasEmail', 'hasPhone', 'hasWebsite', 'selectedUserId', 'leadCategory', 'hasFollowUp',
-        'folders', 'folderId', 'aiStates',
+        'folders', 'folderId', 'noFolderCount', 'aiStates',
         'mode', 'emailStatus', 'emailStates', 'emailStats'
     ));
     

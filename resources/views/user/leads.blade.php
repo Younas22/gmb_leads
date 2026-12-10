@@ -461,6 +461,14 @@
                 All
             </a>
 
+            <a href="{{ route('user.leads', array_merge($folderBaseParams, ['folder_id' => 'none'])) }}" @if($folderId === 'none') aria-current="true" @endif
+               data-testid="folder-filter-none" title="Leads that are not in any folder"
+               class="{{ $chip }} {{ $folderId === 'none' ? 'bg-gray-900 border-gray-900 text-white' : 'bg-white border-dashed border-slate-300 text-slate-600 hover:bg-slate-50' }}">
+                <i class="far fa-folder text-[10px]" aria-hidden="true"></i>
+                No folder
+                <span class="n">({{ $noFolderCount }})</span>
+            </a>
+
             @foreach($folders as $folder)
                 @php
                     $folderDots = ['blue' => 'text-blue-500', 'green' => 'text-green-500', 'purple' => 'text-purple-500', 'red' => 'text-red-500', 'orange' => 'text-orange-500', 'pink' => 'text-pink-500', 'teal' => 'text-teal-500'];
