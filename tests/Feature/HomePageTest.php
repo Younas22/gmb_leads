@@ -21,8 +21,8 @@ class HomePageTest extends SecurityTestCase
     {
         $this->get('/')->assertOk()
             ->assertSee('href="' . route('auth.show') . '"', false)
-            ->assertSee('hpOpenDemo()', false)
-            ->assertSee('data-src="https://www.youtube.com/embed/', false)
+            ->assertSee('href="#hp-video"', false)
+            ->assertSee('src="https://www.youtube.com/embed/PuvIv2q_TdI', false)
             ->assertSee('Get Started Free')
             ->assertSee('Watch Demo');
     }
