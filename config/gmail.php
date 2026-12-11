@@ -27,12 +27,13 @@ return [
         'openid',
         'email',
         'https://www.googleapis.com/auth/gmail.send',
-        // Reply detection (opt-in): read-only access so replies to sent emails are found
-        // automatically. Add this scope to the OAuth consent screen in Google Cloud first.
-        env('GMAIL_REPLY_DETECTION', false) ? 'https://www.googleapis.com/auth/gmail.readonly' : null,
+        // gmail.readonly (automatic reply detection) is NOT requested: Google's verification
+        // requires the requested scopes to match the verified ones exactly (gmail.send only),
+        // and gmail.readonly is a restricted scope that needs a yearly security assessment.
     ])),
 
-    'reply_detection' => (bool) env('GMAIL_REPLY_DETECTION', false),
+    // Off: needs gmail.readonly (see above). Replies are marked by the user instead.
+    'reply_detection' => false,
     'readonly_scope' => 'https://www.googleapis.com/auth/gmail.readonly',
     // How far back sent emails are checked for replies (days)
     'reply_lookback_days' => 30,
