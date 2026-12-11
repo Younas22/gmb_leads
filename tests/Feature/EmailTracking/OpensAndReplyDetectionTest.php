@@ -82,37 +82,19 @@ class OpensAndReplyDetectionTest extends TrackingTestCase
         $this->assertSame(0, app(EmailAnalytics::class)->summary($user, ['from' => now()->subDays(7), 'to' => now()])['opened_emails']);
     }
 
-    public function test_reply_in_the_gmail_thread_is_found_and_recorded(): void
+    public function test_mailboxes_are_never_read_even_for_old_connections_with_readonly(): void
     {
+        // Google verification: only gmail.send is requested, and older grants with gmail.readonly are not used
         $user = $this->trackingSender();
         $this->connect($user, ['scopes' => ['openid', 'https://www.googleapis.com/auth/gmail.send', self::READONLY]]);
         $email = $this->sendDraft($user, $this->draftFor($user), null, '18cthread');
         $email->forceFill(['gmail_thread_id' => 'thr1', 'sent_at' => now()->subHour()])->save();
 
-        $msg = fn (string $from, int $minutesAgo) => [
-            'id' => uniqid(), 'internalDate' => (string) (now()->subMinutes($minutesAgo)->getTimestampMs()),
-            'payload' => ['headers' => [['name' => 'From', 'value' => $from]]],
-        ];
-        $this->respond(config('gmail.endpoints.thread') . 'thr1', [['messages' => [
-            $msg('Ayesha <ayesha@gmail.com>', 60),
-            $msg('Sara Khan <' . $email->to_email . '>', 10),
-        ]]]);
-
+        $before = count($this->google);
         $this->artisan('email:detect-replies')->assertSuccessful();
-
-        $reply = EmailReplyRecord::sole();
-        $this->assertSame('replied', $reply->reply_status);
-        $this->assertSame('gmail_inbox', $reply->source);
-        $this->assertTrue(EmailTrackingEvent::where('event_type', EmailTrackingEvent::REPLY_DETECTED)->exists());
-        $this->assertNotNull($email->fresh()->reply_checked_at);
-
-        // Running again does not duplicate; a reply the user recorded is never overwritten
-        $this->artisan('email:detect-replies')->assertSuccessful();
-        $this->assertSame(1, EmailReplyRecord::count());
-
-        $s = app(EmailAnalytics::class)->summary($user, ['from' => now()->subDays(7), 'to' => now()]);
-        $this->assertSame(1, $s['replies']);
-        $this->assertSame(1, $s['replies_detected']);
+        $this->assertSame($before, count($this->google));
+        $this->assertSame(0, EmailReplyRecord::count());
+        $this->assertNotContains(self::READONLY, config('gmail.scopes'));
     }
 
     public function test_only_own_messages_in_thread_means_no_reply_and_no_readonly_scope_means_no_check(): void
