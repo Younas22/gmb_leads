@@ -43,7 +43,8 @@ class ConnectedEmailAccount extends Model
     /** Read-only access granted, so replies can be found automatically. */
     public function canReadReplies(): bool
     {
-        return $this->isUsable() && in_array((string) config('gmail.readonly_scope'), $this->scopes ?? [], true);
+        // Also off for older connections that still hold gmail.readonly: we no longer read mailboxes
+        return config('gmail.reply_detection') && $this->isUsable() && in_array((string) config('gmail.readonly_scope'), $this->scopes ?? [], true);
     }
 
     public function canSend(): bool
