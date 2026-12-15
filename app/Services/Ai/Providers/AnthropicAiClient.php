@@ -148,8 +148,8 @@ class AnthropicAiClient implements AiClient
             apiKey: $this->config['api_key'],
             requestOptions: [
                 'maxRetries' => (int) ($this->config['max_retries'] ?? 2),
-                'timeout' => (float) ($this->config['timeout'] ?? 60),
-                // The SDK does not enforce timeouts itself; the transport does.
+                // The timeout lives on the transporter only: newer SDK versions refuse a
+                // `timeout` request option next to a custom transporter.
                 'transporter' => new GuzzleClient([
                     'timeout' => (float) ($this->config['timeout'] ?? 60),
                     'connect_timeout' => (float) ($this->config['connect_timeout'] ?? 10),
