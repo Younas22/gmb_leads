@@ -13,13 +13,13 @@
     #sidebar, #main-content > header { font-family: 'Poppins', ui-sans-serif, system-ui, sans-serif; }
 
     /* Search input */
-    .cnm-search { width: 100%; height: 38px; padding: 0 12px 0 36px; border: 1px solid #dce3ed; border-radius: 9px; background: #fff; color: #111827; font-size: 13px; transition: border-color .15s, box-shadow .15s; }
+    .cnm-search { width: 100%; height: 44px; padding: 0 14px 0 42px; border: 1px solid #dce3ed; border-radius: 12px; background: #fff; color: #111827; font-size: 13.5px; transition: border-color .15s, box-shadow .15s; }
     .cnm-search::placeholder { color: #94a3b8; }
     .cnm-search:hover { border-color: #b6c2d2; }
     .cnm-search:focus { outline: none; border-color: #f97316; box-shadow: 0 0 0 3px rgba(249, 115, 22, .15); }
 
     /* Native selects */
-    .cnm-select { width: 100%; height: 36px; padding: 0 30px 0 11px; border: 1px solid #dce3ed; border-radius: 9px; background-color: #fff; color: #111827; font-size: 12.5px; cursor: pointer; transition: border-color .15s, box-shadow .15s;
+    .cnm-select { width: 100%; height: 38px; padding: 0 30px 0 11px; border: 1px solid #dce3ed; border-radius: 9px; background-color: #fff; color: #111827; font-size: 12.5px; cursor: pointer; transition: border-color .15s, box-shadow .15s;
         -webkit-appearance: none; -moz-appearance: none; appearance: none;
         background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%2364748b' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 9l6 6 6-6'/%3E%3C/svg%3E");
         background-repeat: no-repeat; background-position: right 10px center; background-size: 12px; }
@@ -32,11 +32,11 @@
 
     /* Select2 (Country / State / City) */
     .cnm-leads .select2-container { width: 100% !important; }
-    .cnm-leads .select2-container--default .select2-selection--single { height: 36px !important; border: 1px solid #dce3ed !important; border-radius: 9px !important; background: #fff !important; transition: border-color .15s, box-shadow .15s; }
+    .cnm-leads .select2-container--default .select2-selection--single { height: 38px !important; border: 1px solid #dce3ed !important; border-radius: 9px !important; background: #fff !important; transition: border-color .15s, box-shadow .15s; }
     .cnm-leads .select2-container--default .select2-selection--single:hover { border-color: #b6c2d2 !important; }
-    .cnm-leads .select2-container--default .select2-selection--single .select2-selection__rendered { line-height: 34px !important; padding-left: 11px !important; padding-right: 30px !important; color: #111827 !important; font-size: 12.5px !important; }
+    .cnm-leads .select2-container--default .select2-selection--single .select2-selection__rendered { line-height: 36px !important; padding-left: 11px !important; padding-right: 30px !important; color: #111827 !important; font-size: 12.5px !important; }
     .cnm-leads .select2-container--default .select2-selection--single .select2-selection__placeholder { color: #94a3b8 !important; }
-    .cnm-leads .select2-container--default .select2-selection--single .select2-selection__arrow { height: 34px !important; width: 30px !important; right: 2px !important; top: 0 !important;
+    .cnm-leads .select2-container--default .select2-selection--single .select2-selection__arrow { height: 36px !important; width: 30px !important; right: 2px !important; top: 0 !important;
         background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%2364748b' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 9l6 6 6-6'/%3E%3C/svg%3E") no-repeat center / 12px; }
     .cnm-leads .select2-container--default .select2-selection--single .select2-selection__arrow b { display: none !important; }
     .cnm-leads .select2-container--default.select2-container--focus .select2-selection--single,
@@ -53,18 +53,21 @@
     .filters-container { display: block; }
 
     /* Buttons */
-    .cnm-btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; height: 32px; padding: 0 12px; border-radius: 8px; font-size: 12.5px; font-weight: 500; white-space: nowrap; transition: background-color .15s, border-color .15s, color .15s; }
+    .cnm-btn { display: inline-flex; align-items: center; justify-content: center; gap: 7px; height: 36px; padding: 0 14px; border-radius: 9px; font-size: 12.5px; font-weight: 500; white-space: nowrap; transition: background-color .15s, border-color .15s, color .15s; }
     .cnm-btn:focus-visible { outline: 2px solid #f97316; outline-offset: 2px; }
     .cnm-btn-neutral { background: #fff; border: 1px solid #e2e8f0; color: #334155; }
+    .cnm-btn-lg { height: 44px; border-radius: 12px; font-size: 14px; font-weight: 600; }
+    .cnm-btn-navy { background: #1e293b; border: 1px solid #1e293b; color: #fff; font-weight: 600; }
+    .cnm-btn-navy:hover { background: #0f172a; }
     .cnm-btn-neutral:hover { background: #f8fafc; border-color: #cbd5e1; color: #111827; }
-    .cnm-btn-primary { background: #f97316; border: 1px solid #f97316; color: #fff; font-weight: 600; }
+    .cnm-btn-primary { background: linear-gradient(180deg, #fb8a2e, #f97316); border: 1px solid #f97316; color: #fff; font-weight: 600; box-shadow: 0 4px 10px -4px rgba(249, 115, 22, .55); }
     .cnm-btn-primary:hover { background: #ea580c; border-color: #ea580c; }
     .cnm-btn-danger { background: #fff; border: 1px solid #fecaca; color: #dc2626; }
     .cnm-btn-danger:hover { background: #fef2f2; }
     .cnm-btn-locked { background: #f1f5f9; border: 1px solid #e2e8f0; color: #94a3b8; }
     .cnm-btn-indigo { background: #eef2ff; border: 1px solid #c7d2fe; color: #4338ca; }
     .cnm-btn-indigo:hover { background: #e0e7ff; }
-    .cnm-btn-purple { background: #7c3aed; border: 1px solid #7c3aed; color: #fff; font-weight: 600; }
+    .cnm-btn-purple { background: linear-gradient(180deg, #8b5cf6, #7c3aed); border: 1px solid #7c3aed; color: #fff; font-weight: 600; box-shadow: 0 4px 10px -4px rgba(124, 58, 237, .55); }
     .cnm-btn-purple:hover { background: #6d28d9; }
     .cnm-btn-blue { background: #2563eb; border: 1px solid #2563eb; color: #fff; font-weight: 600; }
     .cnm-btn-blue:hover { background: #1d4ed8; }
@@ -77,9 +80,23 @@
     .cnm-stat-i { width: 32px; height: 32px; border-radius: 50%; display: flex; align-items: center; justify-content: center; flex-shrink: 0; font-size: 12px; }
 
     /* Type / folder pills */
-    .cnm-pill { display: inline-flex; align-items: center; gap: 6px; height: 28px; padding: 0 10px; border-radius: 999px; border: 1px solid; font-size: 12px; font-weight: 500; white-space: nowrap; transition: background-color .15s, border-color .15s; }
+    .cnm-pill { display: inline-flex; align-items: center; gap: 7px; height: 32px; padding: 0 13px; border-radius: 999px; border: 1px solid; font-size: 12.5px; font-weight: 600; white-space: nowrap; transition: background-color .15s, border-color .15s; }
     .cnm-pill:focus-visible { outline: 2px solid #f97316; outline-offset: 2px; }
     .cnm-pill .n { font-size: 11px; font-weight: 500; opacity: .75; }
+
+    /* Filter selects with a leading icon */
+    .cnm-f { position: relative; }
+    .cnm-f-i { position: absolute; left: 12px; top: 19px; transform: translateY(-50%); z-index: 2; color: #64748b; font-size: 13px; pointer-events: none; }
+    .cnm-f .cnm-select { padding-left: 34px; }
+    .cnm-leads .cnm-f .select2-container--default .select2-selection--single .select2-selection__rendered { padding-left: 34px !important; }
+
+    /* Folder chips */
+    .cnm-fchip { display: inline-flex; align-items: center; gap: 8px; height: 36px; padding: 0 13px; border-radius: 10px; border: 1px solid #e2e8f0; background: #fff; color: #0f172a; font-size: 13px; font-weight: 500; white-space: nowrap; transition: background-color .15s, border-color .15s; }
+    .cnm-fchip:hover { background: #f8fafc; border-color: #cbd5e1; }
+    .cnm-fchip .n { color: #64748b; font-weight: 400; }
+    .cnm-fchip.is-active { background: #0f172a; border-color: #0f172a; color: #fff; }
+    .cnm-fchip.is-active i, .cnm-fchip.is-active .n { color: #fff; }
+    .cnm-fchip:focus-visible { outline: 2px solid #f97316; outline-offset: 2px; }
 
     /* Row actions */
     .cnm-act { width: 30px; height: 26px; display: inline-flex; align-items: center; justify-content: center; border-radius: 7px; color: #fff; font-size: 11px; transition: background-color .15s; }
@@ -218,89 +235,66 @@
 
 <!-- B · Search & filter workspace -->
 <div class="bg-white rounded-2xl border border-slate-200 mb-3 overflow-hidden">
-<form method="GET" action="{{ route('user.leads') }}" class="p-3 sm:px-4">
+<form method="GET" action="{{ route('user.leads') }}" class="p-3 sm:p-4">
 
     <!-- Primary search row -->
-    <div class="flex flex-col sm:flex-row gap-2">
+    <div class="flex flex-col sm:flex-row gap-2.5">
         <div class="flex-1 relative min-w-0">
             <label for="leadSearch" class="sr-only">Search leads</label>
             <input type="text"
                    id="leadSearch"
                    name="search"
                    value="{{ $search }}"
-                   placeholder="Search by name, email, phone..."
+                   placeholder="Search by business name, email, phone, or website..."
                    class="cnm-search">
-            <i class="fas fa-search absolute left-3 top-1/2 -translate-y-1/2 text-orange-500 text-xs pointer-events-none" aria-hidden="true"></i>
+            <i class="fas fa-search absolute left-4 top-1/2 -translate-y-1/2 text-orange-500 text-sm pointer-events-none" aria-hidden="true"></i>
         </div>
-        <div class="grid grid-cols-2 sm:flex gap-2">
-            <button type="submit" class="cnm-btn cnm-btn-primary !h-[38px] !px-6 !text-[13px]">
-                <i class="fas fa-search text-[11px]" aria-hidden="true"></i>Search
+        <div class="grid grid-cols-2 sm:flex gap-2.5">
+            <button type="submit" class="cnm-btn cnm-btn-primary cnm-btn-lg !px-7">
+                <i class="fas fa-search text-[12px]" aria-hidden="true"></i>Search
             </button>
-            <a href="{{ route('user.leads') }}" class="cnm-btn cnm-btn-neutral !h-[38px] !px-4 !text-[13px]">
-                Clear{{ $activeFilterCount ? ' (' . $activeFilterCount . ')' : '' }}
+            <a href="{{ route('user.leads') }}" class="cnm-btn cnm-btn-neutral cnm-btn-lg !px-5">
+                <i class="fas fa-rotate-right text-[12px] text-slate-500" aria-hidden="true"></i>Clear{{ $activeFilterCount ? ' (' . $activeFilterCount . ')' : '' }}
             </a>
         </div>
     </div>
 
-    <!-- Has Email / Phone / Website (switches submit the form, as before) -->
-    <div class="flex flex-wrap items-center gap-x-4 gap-y-1.5 mt-2.5">
-        <span class="text-[11px] font-semibold text-slate-500 uppercase tracking-wide">Has:</span>
-
-        <!-- Email -->
-        @php $emailOn = ($hasEmail ?? '1') !== '0'; @endphp
-        <label class="inline-flex items-center gap-1.5 cursor-pointer select-none min-h-[26px]">
-            <input type="hidden" name="has_email" value="{{ $emailOn ? '1' : '0' }}">
-            <button type="button"
-                onclick="toggleFilter(this, 'has_email')"
-                role="switch" aria-checked="{{ $emailOn ? 'true' : 'false' }}" aria-label="Has email"
-                data-active="{{ $emailOn ? '1' : '0' }}"
-                class="relative inline-flex h-5 w-9 flex-shrink-0 rounded-full border-2 border-transparent transition-colors duration-200 focus:outline-none focus-visible:ring-2 focus-visible:ring-orange-500 focus-visible:ring-offset-2 {{ $emailOn ? 'bg-orange-500' : 'bg-slate-300' }}">
-                <span class="inline-block h-4 w-4 transform rounded-full bg-white shadow transition duration-200 {{ $emailOn ? 'translate-x-4' : 'translate-x-0' }}"></span>
-            </button>
-            <span class="text-[12.5px] text-slate-700"><i class="fas fa-envelope text-slate-400 text-xs mr-1" aria-hidden="true"></i>Email</span>
-        </label>
-
-        <!-- Phone -->
-        @php $phoneOn = ($hasPhone ?? '1') !== '0'; @endphp
-        <label class="inline-flex items-center gap-1.5 cursor-pointer select-none min-h-[26px]">
-            <input type="hidden" name="has_phone" value="{{ $phoneOn ? '1' : '0' }}">
-            <button type="button"
-                onclick="toggleFilter(this, 'has_phone')"
-                role="switch" aria-checked="{{ $phoneOn ? 'true' : 'false' }}" aria-label="Has phone"
-                data-active="{{ $phoneOn ? '1' : '0' }}"
-                class="relative inline-flex h-5 w-9 flex-shrink-0 rounded-full border-2 border-transparent transition-colors duration-200 focus:outline-none focus-visible:ring-2 focus-visible:ring-orange-500 focus-visible:ring-offset-2 {{ $phoneOn ? 'bg-orange-500' : 'bg-slate-300' }}">
-                <span class="inline-block h-4 w-4 transform rounded-full bg-white shadow transition duration-200 {{ $phoneOn ? 'translate-x-4' : 'translate-x-0' }}"></span>
-            </button>
-            <span class="text-[12.5px] text-slate-700"><i class="fas fa-phone text-slate-400 text-xs mr-1" aria-hidden="true"></i>Phone</span>
-        </label>
-
-        <!-- Website -->
-        @php $websiteOn = ($hasWebsite ?? '1') !== '0'; @endphp
-        <label class="inline-flex items-center gap-1.5 cursor-pointer select-none min-h-[26px]">
-            <input type="hidden" name="has_website" value="{{ $websiteOn ? '1' : '0' }}">
-            <button type="button"
-                onclick="toggleFilter(this, 'has_website')"
-                role="switch" aria-checked="{{ $websiteOn ? 'true' : 'false' }}" aria-label="Has website"
-                data-active="{{ $websiteOn ? '1' : '0' }}"
-                class="relative inline-flex h-5 w-9 flex-shrink-0 rounded-full border-2 border-transparent transition-colors duration-200 focus:outline-none focus-visible:ring-2 focus-visible:ring-orange-500 focus-visible:ring-offset-2 {{ $websiteOn ? 'bg-orange-500' : 'bg-slate-300' }}">
-                <span class="inline-block h-4 w-4 transform rounded-full bg-white shadow transition duration-200 {{ $websiteOn ? 'translate-x-4' : 'translate-x-0' }}"></span>
-            </button>
-            <span class="text-[12.5px] text-slate-700"><i class="fas fa-globe text-slate-400 text-xs mr-1" aria-hidden="true"></i>Website</span>
-        </label>
+    <!-- Include Email / Phone / Website (switches submit the form, as before) -->
+    <div class="flex flex-wrap items-center gap-x-5 gap-y-2 mt-3">
+        <span class="text-[13px] font-semibold text-slate-800">Include:</span>
+        @foreach([
+            ['has_email',   $hasEmail ?? '1',   'Email',   'fa-envelope', 'text-orange-500'],
+            ['has_phone',   $hasPhone ?? '1',   'Phone',   'fa-phone',    'text-orange-500'],
+            ['has_website', $hasWebsite ?? '1', 'Website', 'fa-globe',    'text-slate-500'],
+        ] as [$field, $raw, $label, $icon, $iconTone])
+            @php $on = $raw !== '0'; @endphp
+            <label class="inline-flex items-center gap-2 cursor-pointer select-none min-h-[28px]">
+                <input type="hidden" name="{{ $field }}" value="{{ $on ? '1' : '0' }}">
+                <button type="button"
+                    onclick="toggleFilter(this, '{{ $field }}')"
+                    role="switch" aria-checked="{{ $on ? 'true' : 'false' }}" aria-label="Has {{ strtolower($label) }}"
+                    data-active="{{ $on ? '1' : '0' }}"
+                    class="relative inline-flex h-6 w-11 flex-shrink-0 rounded-full border-2 border-transparent transition-colors duration-200 focus:outline-none focus-visible:ring-2 focus-visible:ring-orange-500 focus-visible:ring-offset-2 {{ $on ? 'bg-orange-500' : 'bg-slate-300' }}">
+                    <span class="inline-block h-5 w-5 transform rounded-full bg-white shadow transition duration-200 {{ $on ? 'translate-x-5' : 'translate-x-0' }}"></span>
+                </button>
+                <span class="text-[13px] text-slate-800"><i class="fas {{ $icon }} {{ $iconTone }} text-[12px] mr-1" aria-hidden="true"></i>{{ $label }}</span>
+            </label>
+        @endforeach
     </div>
 
-    <!-- Advanced filters (kept in the form when collapsed, so their values still apply) -->
+    <!-- Filters -->
     <div id="filtersContainer" class="filters-container open">
-        <div class="mt-2 space-y-2">
+        <div class="mt-3 space-y-2">
 
             <!-- User Filter (Company Only) -->
             @if(auth()->user()->isCompany() || auth()->user()->isTeamMember())
                 <x-user-filter :selectedUserId="$selectedUserId ?? null" />
             @endif
 
-            <div class="grid grid-cols-2 sm:grid-cols-4 xl:grid-cols-7 gap-2">
+            <div class="grid grid-cols-2 sm:grid-cols-4 xl:grid-cols-7 gap-2.5">
                 <!-- Country -->
-                <div class="min-w-0">
+                <div class="min-w-0 cnm-f">
+                    <i class="fas fa-location-dot cnm-f-i" aria-hidden="true"></i>
                     <label for="country_select" class="cnm-label sr-only">Country</label>
                     <select name="country_id" id="country_select" class="cnm-select">
                         <option value="">Country</option>
@@ -313,7 +307,8 @@
                 </div>
 
                 <!-- State -->
-                <div class="min-w-0">
+                <div class="min-w-0 cnm-f">
+                    <i class="fas fa-location-dot cnm-f-i" aria-hidden="true"></i>
                     <label for="state_select" class="cnm-label sr-only">State</label>
                     <select name="state_id" id="state_select" class="cnm-select" disabled>
                         <option value="">State</option>
@@ -321,7 +316,8 @@
                 </div>
 
                 <!-- City -->
-                <div class="min-w-0">
+                <div class="min-w-0 cnm-f">
+                    <i class="fas fa-city cnm-f-i" aria-hidden="true"></i>
                     <label for="city_select" class="cnm-label sr-only">City</label>
                     <select name="city_id" id="city_select" class="cnm-select" disabled>
                         <option value="">City</option>
@@ -329,7 +325,8 @@
                 </div>
 
                 <!-- Status -->
-                <div class="min-w-0">
+                <div class="min-w-0 cnm-f">
+                    <i class="fas fa-layer-group cnm-f-i" aria-hidden="true"></i>
                     <label for="statusFilter" class="cnm-label sr-only">Status</label>
                     <select name="status" id="statusFilter" class="cnm-select">
                         <option value="">Status</option>
@@ -343,7 +340,8 @@
                 </div>
 
                 @if(auth()->user()->hasFeature('advanced_review_filters'))
-                    <div class="min-w-0">
+                    <div class="min-w-0 cnm-f">
+                        <i class="far fa-star cnm-f-i" aria-hidden="true"></i>
                         <label for="ratingFilter" class="cnm-label sr-only">Rating</label>
                         <select name="rating" id="ratingFilter" class="cnm-select">
                             <option value="">Rating</option>
@@ -354,7 +352,8 @@
                         </select>
                     </div>
 
-                    <div class="min-w-0">
+                    <div class="min-w-0 cnm-f">
+                        <i class="far fa-comment cnm-f-i" aria-hidden="true"></i>
                         <label for="lastReviewFilter" class="cnm-label sr-only">Review</label>
                         <select name="last_review" id="lastReviewFilter" class="cnm-select">
                             <option value="">Review</option>
@@ -366,7 +365,8 @@
                         </select>
                     </div>
 
-                    <div class="min-w-0">
+                    <div class="min-w-0 cnm-f">
+                        <i class="fas fa-hashtag cnm-f-i" aria-hidden="true"></i>
                         <label for="reviewsCountFilter" class="cnm-label sr-only">Reviews #</label>
                         <select name="reviews_count" id="reviewsCountFilter" class="cnm-select">
                             <option value="">Reviews #</option>
@@ -379,9 +379,10 @@
                         </select>
                     </div>
                 @else
-                    @foreach([['Rating', 'Upgrade to unlock rating filters'], ['Review', 'Upgrade to unlock review filters'], ['Reviews #', 'Upgrade to unlock review count filters']] as [$lockedLabel, $lockedTitle])
+                    @foreach([['Rating', 'Upgrade to unlock rating filters', 'far fa-star'], ['Review', 'Upgrade to unlock review filters', 'far fa-comment'], ['Reviews #', 'Upgrade to unlock review count filters', 'fas fa-hashtag']] as [$lockedLabel, $lockedTitle, $lockedIcon])
                         <!-- {{ $lockedLabel }} Filter - Locked -->
-                        <div class="min-w-0">
+                        <div class="min-w-0 cnm-f">
+                            <i class="{{ $lockedIcon }} cnm-f-i" aria-hidden="true"></i>
                             <span class="cnm-label sr-only">{{ $lockedLabel }}</span>
                             <div class="relative">
                                 <select disabled class="cnm-select" aria-label="{{ $lockedLabel }} (locked on your plan)">
@@ -400,97 +401,103 @@
         </div>
     </div>
 
-    <!-- Preserve lead_category across search form submissions -->
+    <!-- Preserve lead_category / folder across search form submissions -->
     <input type="hidden" name="lead_category" value="{{ $leadCategory ?? '' }}">
+    @if(!empty($folderId))<input type="hidden" name="folder_id" value="{{ $folderId }}">@endif
     @if(!empty($emailStatus))<input type="hidden" name="email_status" value="{{ $emailStatus }}">@endif
 </form>
 
-<!-- C · Lead types and folders -->
+<!-- C · Lead types -->
 @php
     $baseParams = request()->except(['lead_category', 'page']);
     $catPills = [
-        ''            => ['label' => 'All Leads',   'icon' => null,                  'tone' => 'bg-white border-slate-300 text-slate-700 hover:bg-slate-50',     'count' => $stats['total']],
-        'seo_weak'    => ['label' => 'SEO Weak',    'icon' => 'fa-layer-group',      'tone' => 'bg-white border-orange-300 text-orange-700 hover:bg-orange-50',  'count' => $categoryStats['seo_weak']],
-        'low_rating'  => ['label' => 'Low Rating',  'icon' => 'fa-star',             'tone' => 'bg-white border-pink-300 text-pink-700 hover:bg-pink-50',        'count' => $categoryStats['low_rating']],
-        'hot'         => ['label' => 'Hot',         'icon' => 'fa-fire',             'tone' => 'bg-white border-red-300 text-red-700 hover:bg-red-50',           'count' => $categoryStats['hot']],
-        'good'        => ['label' => 'Good',        'icon' => 'fa-thumbs-up',        'tone' => 'bg-white border-amber-300 text-amber-700 hover:bg-amber-50',     'count' => $categoryStats['good']],
-        'competitive' => ['label' => 'Competitive', 'icon' => 'fa-scale-balanced',   'tone' => 'bg-white border-violet-300 text-violet-700 hover:bg-violet-50',  'count' => $categoryStats['competitive']],
-        'inactive'    => ['label' => 'Inactive',    'icon' => 'fa-xmark',            'tone' => 'bg-white border-slate-300 text-slate-500 hover:bg-slate-50',     'count' => $categoryStats['inactive']],
+        ''            => ['label' => 'All Leads',   'icon' => 'fa-layer-group',    'tone' => 'bg-white border-slate-300 text-slate-700 hover:bg-slate-50',          'count' => $stats['total']],
+        'seo_weak'    => ['label' => 'SEO Weak',    'icon' => 'fa-layer-group',    'tone' => 'bg-orange-50/60 border-orange-200 text-orange-600 hover:bg-orange-50', 'count' => $categoryStats['seo_weak']],
+        'low_rating'  => ['label' => 'Low Rating',  'icon' => 'fa-star',           'tone' => 'bg-pink-50/60 border-pink-200 text-pink-600 hover:bg-pink-50',         'count' => $categoryStats['low_rating']],
+        'hot'         => ['label' => 'Hot',         'icon' => 'fa-fire',           'tone' => 'bg-red-50/60 border-red-200 text-red-600 hover:bg-red-50',             'count' => $categoryStats['hot']],
+        'good'        => ['label' => 'Good',        'icon' => 'fa-thumbs-up',      'tone' => 'bg-amber-50/60 border-amber-200 text-amber-700 hover:bg-amber-50',     'count' => $categoryStats['good']],
+        'competitive' => ['label' => 'Competitive', 'icon' => 'fa-scale-balanced', 'tone' => 'bg-violet-50/60 border-violet-200 text-violet-600 hover:bg-violet-50', 'count' => $categoryStats['competitive']],
+        'inactive'    => ['label' => 'Inactive',    'icon' => 'fa-xmark',          'tone' => 'bg-white border-slate-300 text-slate-600 hover:bg-slate-50',          'count' => $categoryStats['inactive']],
     ];
     $chip = 'cnm-pill';
 @endphp
-<div class="border-t border-slate-100 divide-y divide-slate-100">
-    <div class="flex items-center gap-2.5 px-3 sm:px-4 py-2">
-        <span class="text-[11px] font-semibold text-slate-500 uppercase tracking-wide flex-shrink-0">Filter by type:</span>
-        <div class="flex items-center gap-1.5 overflow-x-auto pb-0.5 min-w-0">
-            @foreach($catPills as $catKey => $pill)
-                @php
-                    $isActive = ($leadCategory ?? '') === $catKey;
-                    $url = route('user.leads', $catKey === '' ? $baseParams : array_merge($baseParams, ['lead_category' => $catKey]));
-                    $isSeoWeakPill = $catKey === 'seo_weak';
-                @endphp
-                @if($isSeoWeakPill && !$hasSeoAccess)
-                    <button type="button" onclick="showSeoUpgradeModal()"
-                            class="{{ $chip }} bg-slate-50 border-slate-200 text-slate-400" title="Upgrade to unlock">
-                        <i class="fas {{ $pill['icon'] }} text-[10px]" aria-hidden="true"></i>
-                        {{ $pill['label'] }}
-                        <i class="fas fa-lock text-[10px] text-purple-400" aria-hidden="true"></i>
-                    </button>
-                @else
-                    <a href="{{ $url }}" @if($isActive) aria-current="true" @endif
-                       class="{{ $chip }} {{ $isActive ? 'bg-gray-900 border-gray-900 text-white' : $pill['tone'] }}">
-                        @if($pill['icon'])<i class="fas {{ $pill['icon'] }} text-[10px]" aria-hidden="true"></i>@endif
-                        {{ $pill['label'] }}
-                        <span class="n">({{ $pill['count'] }})</span>
-                    </a>
-                @endif
-            @endforeach
-        </div>
+<div class="mx-3 sm:mx-4 border-t border-slate-100"></div>
+<div class="flex items-center gap-3 px-3 sm:px-4 py-3">
+    <span class="text-[13px] font-semibold text-slate-800 flex-shrink-0">Filter by Type:</span>
+    <div class="flex items-center gap-2 overflow-x-auto pb-0.5 min-w-0">
+        @foreach($catPills as $catKey => $pill)
+            @php
+                $isActive = ($leadCategory ?? '') === $catKey;
+                $url = route('user.leads', $catKey === '' ? $baseParams : array_merge($baseParams, ['lead_category' => $catKey]));
+                $isSeoWeakPill = $catKey === 'seo_weak';
+            @endphp
+            @if($isSeoWeakPill && !$hasSeoAccess)
+                <button type="button" onclick="showSeoUpgradeModal()"
+                        class="{{ $chip }} bg-slate-50 border-slate-200 text-slate-400" title="Upgrade to unlock">
+                    <i class="fas {{ $pill['icon'] }} text-[11px]" aria-hidden="true"></i>
+                    {{ $pill['label'] }}
+                    <i class="fas fa-lock text-[10px] text-purple-400" aria-hidden="true"></i>
+                </button>
+            @else
+                <a href="{{ $url }}" @if($isActive) aria-current="true" @endif
+                   class="{{ $chip }} {{ $isActive ? 'bg-slate-900 border-slate-900 text-white' : $pill['tone'] }}">
+                    <i class="fas {{ $pill['icon'] }} text-[11px]" aria-hidden="true"></i>
+                    {{ $pill['label'] }}
+                    <span class="n">({{ $pill['count'] }})</span>
+                </a>
+            @endif
+        @endforeach
     </div>
+</div>
+</div>
 
-    <!-- Folder Filter Pills -->
+<!-- C2 · Folders -->
+@php
+    $folderBaseParams = request()->except(['folder_id', 'page']);
+    $folderDots = ['blue' => 'text-blue-500', 'green' => 'text-green-500', 'purple' => 'text-purple-500', 'red' => 'text-red-500', 'orange' => 'text-orange-500', 'pink' => 'text-pink-500', 'teal' => 'text-teal-500'];
+@endphp
+<div class="bg-white rounded-2xl border border-slate-200 mb-3 px-3 sm:px-4 py-2.5 flex flex-wrap lg:flex-nowrap items-center gap-2.5">
+    <span class="inline-flex items-center gap-2 text-[14px] font-semibold text-slate-900 flex-shrink-0 pr-1">
+        <i class="far fa-folder text-orange-500 text-[17px]" aria-hidden="true"></i> Folders
+    </span>
+
     @if($folders->count() > 0)
-    @php $folderBaseParams = request()->except(['folder_id', 'page']); @endphp
-    <div class="flex items-center gap-2.5 px-3 sm:px-4 py-2">
-        <span class="text-[11px] font-semibold text-slate-500 uppercase tracking-wide flex-shrink-0 flex items-center gap-1.5">
-            <i class="fas fa-folder text-slate-400" aria-hidden="true"></i> Folders:
-        </span>
-        <div class="flex items-center gap-1.5 overflow-x-auto pb-0.5 min-w-0">
-            <a href="{{ route('user.leads', $folderBaseParams) }}" @if(!$folderId) aria-current="true" @endif
-               class="{{ $chip }} {{ !$folderId ? 'bg-gray-900 border-gray-900 text-white' : 'bg-white border-slate-300 text-slate-700 hover:bg-slate-50' }}">
-                All
-            </a>
+        <label for="folderJump" class="sr-only">Folder</label>
+        <select id="folderJump" class="cnm-select !w-44 flex-shrink-0" onchange="if (this.selectedOptions[0].dataset.url) window.location = this.selectedOptions[0].dataset.url">
+            <option value="" data-url="{{ route('user.leads', $folderBaseParams) }}" {{ !$folderId ? 'selected' : '' }}>All Folders</option>
+            <option value="none" data-url="{{ route('user.leads', array_merge($folderBaseParams, ['folder_id' => 'none'])) }}" {{ $folderId === 'none' ? 'selected' : '' }}>No folder</option>
+            @foreach($folders as $folder)
+                <option value="{{ $folder->id }}" data-url="{{ route('user.leads', array_merge($folderBaseParams, ['folder_id' => $folder->id])) }}" {{ (string) $folderId === (string) $folder->id ? 'selected' : '' }}>{{ $folder->name }}</option>
+            @endforeach
+        </select>
 
+        <div class="flex items-center gap-2 overflow-x-auto pb-0.5 min-w-0 flex-1">
             <a href="{{ route('user.leads', array_merge($folderBaseParams, ['folder_id' => 'none'])) }}" @if($folderId === 'none') aria-current="true" @endif
                data-testid="folder-filter-none" title="Leads that are not in any folder"
-               class="{{ $chip }} {{ $folderId === 'none' ? 'bg-gray-900 border-gray-900 text-white' : 'bg-white border-dashed border-slate-300 text-slate-600 hover:bg-slate-50' }}">
-                <i class="far fa-folder text-[10px]" aria-hidden="true"></i>
+               class="cnm-fchip {{ $folderId === 'none' ? 'is-active' : '' }}">
+                <i class="fas fa-folder text-blue-500" aria-hidden="true"></i>
                 No folder
                 <span class="n">({{ $noFolderCount }})</span>
             </a>
 
             @foreach($folders as $folder)
-                @php
-                    $folderDots = ['blue' => 'text-blue-500', 'green' => 'text-green-500', 'purple' => 'text-purple-500', 'red' => 'text-red-500', 'orange' => 'text-orange-500', 'pink' => 'text-pink-500', 'teal' => 'text-teal-500'];
-                    $dot = $folderDots[$folder->color] ?? $folderDots['blue'];
-                    $isActive = (string)$folderId === (string)$folder->id;
-                @endphp
+                @php $isActive = (string) $folderId === (string) $folder->id; @endphp
                 <a href="{{ route('user.leads', array_merge($folderBaseParams, ['folder_id' => $folder->id])) }}" @if($isActive) aria-current="true" @endif
-                   class="{{ $chip }} {{ $isActive ? 'bg-gray-900 border-gray-900 text-white' : 'bg-white border-blue-200 text-blue-700 hover:bg-blue-50' }}">
-                    <i class="fas fa-folder text-[10px] {{ $isActive ? 'text-white' : $dot }}" aria-hidden="true"></i>
+                   class="cnm-fchip {{ $isActive ? 'is-active' : '' }}">
+                    <i class="fas fa-folder {{ $folderDots[$folder->color] ?? $folderDots['blue'] }}" aria-hidden="true"></i>
                     {{ $folder->name }}
                     <span class="n">({{ $folder->leads_count }})</span>
                 </a>
             @endforeach
-
-            <button type="button" onclick="openFolderModal(null, 'create')"
-                    class="{{ $chip }} bg-white border-slate-300 text-slate-600 hover:border-orange-400 hover:text-orange-600">
-                <i class="fas fa-plus text-[10px]" aria-hidden="true"></i> New Folder
-            </button>
         </div>
-    </div>
+    @else
+        <span class="text-[12.5px] text-slate-500 flex-1">No folders yet. Create one to group your leads.</span>
     @endif
-</div>
+
+    <span class="hidden lg:block w-px h-7 bg-slate-200 flex-shrink-0" aria-hidden="true"></span>
+    <button type="button" onclick="openFolderModal([], 'create')" class="cnm-btn cnm-btn-neutral flex-shrink-0">
+        <i class="fas fa-plus text-[11px]" aria-hidden="true"></i> Manage Folders
+    </button>
 </div>
 
     @if($leads->count() > 0)
@@ -504,97 +511,88 @@
         @endphp
 
         <div class="bg-white rounded-t-2xl border border-slate-200 border-b-0">
-            <div class="px-3 sm:px-4 py-2 flex flex-wrap items-center gap-2 justify-between">
+            <div class="px-3 sm:px-4 py-2.5 flex flex-wrap items-center gap-2">
 
-                <!-- Left: select-all + bulk actions (shown when rows checked) -->
-                <div class="flex flex-wrap items-center gap-2 sm:gap-3">
-                    <label for="selectAll" class="inline-flex items-center gap-2 h-8 pr-1 cursor-pointer">
-                        <input type="checkbox" id="selectAll" class="w-4 h-4 rounded border-slate-300 accent-orange-500 cursor-pointer">
-                        <span class="text-[13px] font-medium text-slate-700">Select All</span>
-                    </label>
-                    <span id="selectedCount" class="text-xs text-slate-500" aria-live="polite">(0 selected)</span>
+                <!-- Select all -->
+                <label for="selectAll" class="inline-flex items-center gap-2.5 h-9 pr-1 cursor-pointer">
+                    <input type="checkbox" id="selectAll" class="w-[18px] h-[18px] rounded border-slate-300 accent-orange-500 cursor-pointer">
+                    <span class="text-[13.5px] font-semibold text-slate-900">Select All</span>
+                </label>
+                <span id="selectedCount" class="text-[12.5px] text-slate-500" aria-live="polite">(0 selected)</span>
 
-                    <div id="bulkActions" class="flex flex-wrap items-center gap-2 hidden">
-                        <span class="hidden sm:block w-px h-6 bg-slate-200 mx-1" aria-hidden="true"></span>
-                        <label for="bulkStatus" class="sr-only">Change Status</label>
-                        <select id="bulkStatus" class="cnm-select is-sm !w-auto">
-                            <option value="">Change Status</option>
-                            <option value="not_contacted">Not Contacted</option>
-                            <option value="contacted">Contacted</option>
-                            <option value="responded">Responded</option>
-                            <option value="converted">Converted</option>
-                            <option value="closed">Closed</option>
-                        </select>
-                        <button onclick="bulkUpdateStatus()" class="cnm-btn !bg-gray-900 !text-white hover:!bg-gray-800">
-                            <i class="fas fa-check" aria-hidden="true"></i> Update Status
-                        </button>
-                        <button onclick="openFolderModal(getSelectedLeadIds(), 'move')" class="cnm-btn cnm-btn-neutral">
-                            <i class="fas fa-folder-open text-slate-500" aria-hidden="true"></i> Move to Folder
-                        </button>
-                        <button onclick="addSelectedToLeadCenter()" class="cnm-btn cnm-btn-neutral">
-                            <i class="fas fa-bullseye text-slate-500" aria-hidden="true"></i> Add to Lead Center
-                        </button>
-                        @if(\App\Services\PlanFeatures::enabled(auth()->user(), 'ai_sales_profile_enabled'))
-                            <button type="button" onclick="cnmOpenAnalyze(getSelectedLeadIds())" class="cnm-btn cnm-btn-primary" data-testid="analyze-with-ai">
-                                <i class="fas fa-wand-magic-sparkles" aria-hidden="true"></i> Analyze with AI
-                            </button>
-                        @endif
-                        <button onclick="bulkDelete()" class="cnm-btn cnm-btn-danger">
-                            <i class="fas fa-trash" aria-hidden="true"></i> Delete Selected
-                        </button>
-                    </div>
-                </div>
-
-                <!-- Right: always-visible action buttons -->
-                <div class="flex flex-wrap items-center gap-2">
-
-                    <!-- Folders -->
-                    <button type="button" onclick="openFolderModal([], 'create')" class="cnm-btn cnm-btn-indigo">
-                        <i class="fas fa-folder" aria-hidden="true"></i> Folders
+                <!-- Bulk actions (shown when rows are checked) -->
+                <div id="bulkActions" class="flex flex-wrap items-center gap-2 hidden">
+                    <span class="hidden sm:block w-px h-7 bg-slate-200 mx-1" aria-hidden="true"></span>
+                    <label for="bulkStatus" class="sr-only">Change Status</label>
+                    <select id="bulkStatus" class="cnm-select is-sm !w-auto">
+                        <option value="">Change Status</option>
+                        <option value="not_contacted">Not Contacted</option>
+                        <option value="contacted">Contacted</option>
+                        <option value="responded">Responded</option>
+                        <option value="converted">Converted</option>
+                        <option value="closed">Closed</option>
+                    </select>
+                    <button onclick="bulkUpdateStatus()" class="cnm-btn cnm-btn-navy">
+                        <i class="fas fa-check" aria-hidden="true"></i> Update Status
                     </button>
-
-                    <!-- SEO Analytics -->
-                    @if($hasSeoAccess)
-                        <button type="button" onclick="startSeoAnalytics()" id="seoAnalyticsBtn" class="cnm-btn cnm-btn-purple">
-                            <i class="fas fa-chart-simple" aria-hidden="true"></i> SEO Analytics
-                        </button>
-                    @else
-                        <button type="button" onclick="showSeoUpgradeModal()" class="cnm-btn cnm-btn-locked">
-                            <i class="fas fa-lock" aria-hidden="true"></i> SEO Analytics
+                    <button onclick="openFolderModal(getSelectedLeadIds(), 'move')" class="cnm-btn cnm-btn-neutral">
+                        <i class="fas fa-folder-open text-slate-500" aria-hidden="true"></i> Move to Folder
+                    </button>
+                    <button onclick="addSelectedToLeadCenter()" class="cnm-btn cnm-btn-neutral">
+                        <i class="fas fa-bullseye text-slate-500" aria-hidden="true"></i> Add to Lead Center
+                    </button>
+                    @if(\App\Services\PlanFeatures::enabled(auth()->user(), 'ai_sales_profile_enabled'))
+                        <button type="button" onclick="cnmOpenAnalyze(getSelectedLeadIds())" class="cnm-btn cnm-btn-primary" data-testid="analyze-with-ai">
+                            <i class="fas fa-wand-magic-sparkles" aria-hidden="true"></i> Analyze with AI
                         </button>
                     @endif
-
-                    <!-- Hide / Show Details -->
-                    <button type="button" onclick="toggleLeadsVisibility()" id="toggleVisibilityBtn" class="cnm-btn cnm-btn-primary">
-                        <i class="fas fa-eye-slash" id="visibilityIcon"></i>
-                        <span id="visibilityText">Hide Details</span>
-                    </button>
-
-                    <!-- Export -->
-                    <div class="relative inline-block">
-                        @if($canExport)
-                            <button type="button" onclick="toggleExportDropdown()" aria-haspopup="true" class="cnm-btn cnm-btn-blue">
-                                <i class="fas fa-download" aria-hidden="true"></i> Export
-                                <i class="fas fa-chevron-down text-[10px]" aria-hidden="true"></i>
-                            </button>
-                            <div id="exportDropdown" class="hidden absolute right-0 mt-2 w-48 rounded-xl shadow-lg bg-white border border-slate-200 z-20 overflow-hidden py-1">
-                                <a href="{{ route('user.leads.export', request()->all()) }}"
-                                   class="flex items-center gap-2.5 px-3.5 py-2 text-[13px] text-slate-700 hover:bg-orange-50 hover:text-orange-700 transition-colors">
-                                    <i class="fas fa-file-csv text-blue-500 w-4 text-center" aria-hidden="true"></i> Export as CSV
-                                </a>
-                                <a href="{{ route('user.leads.export.excel', request()->all()) }}"
-                                   class="flex items-center gap-2.5 px-3.5 py-2 text-[13px] text-slate-700 hover:bg-orange-50 hover:text-orange-700 transition-colors">
-                                    <i class="fas fa-file-excel text-green-600 w-4 text-center" aria-hidden="true"></i> Export as Excel
-                                </a>
-                            </div>
-                        @else
-                            <button type="button" onclick="showExportLimitModal()" class="cnm-btn cnm-btn-locked">
-                                <i class="fas fa-download" aria-hidden="true"></i> Export <i class="fas fa-lock text-[10px]" aria-hidden="true"></i>
-                            </button>
-                        @endif
-                    </div>
                 </div>
 
+                <!-- SEO Analytics -->
+                @if($hasSeoAccess)
+                    <button type="button" onclick="startSeoAnalytics()" id="seoAnalyticsBtn" class="cnm-btn cnm-btn-purple">
+                        <i class="fas fa-chart-simple" aria-hidden="true"></i> SEO Analytics
+                    </button>
+                @else
+                    <button type="button" onclick="showSeoUpgradeModal()" class="cnm-btn cnm-btn-locked">
+                        <i class="fas fa-lock" aria-hidden="true"></i> SEO Analytics
+                    </button>
+                @endif
+
+                <!-- Export -->
+                <div class="relative inline-block">
+                    @if($canExport)
+                        <button type="button" onclick="toggleExportDropdown()" aria-haspopup="true" class="cnm-btn cnm-btn-neutral">
+                            <i class="fas fa-download text-slate-600" aria-hidden="true"></i> Export
+                            <i class="fas fa-chevron-down text-[10px] text-slate-500" aria-hidden="true"></i>
+                        </button>
+                        <div id="exportDropdown" class="hidden absolute left-0 sm:left-auto sm:right-0 mt-2 w-48 rounded-xl shadow-lg bg-white border border-slate-200 z-20 overflow-hidden py-1">
+                            <a href="{{ route('user.leads.export', request()->all()) }}"
+                               class="flex items-center gap-2.5 px-3.5 py-2 text-[13px] text-slate-700 hover:bg-orange-50 hover:text-orange-700 transition-colors">
+                                <i class="fas fa-file-csv text-blue-500 w-4 text-center" aria-hidden="true"></i> Export as CSV
+                            </a>
+                            <a href="{{ route('user.leads.export.excel', request()->all()) }}"
+                               class="flex items-center gap-2.5 px-3.5 py-2 text-[13px] text-slate-700 hover:bg-orange-50 hover:text-orange-700 transition-colors">
+                                <i class="fas fa-file-excel text-green-600 w-4 text-center" aria-hidden="true"></i> Export as Excel
+                            </a>
+                        </div>
+                    @else
+                        <button type="button" onclick="showExportLimitModal()" class="cnm-btn cnm-btn-locked">
+                            <i class="fas fa-download" aria-hidden="true"></i> Export <i class="fas fa-lock text-[10px]" aria-hidden="true"></i>
+                        </button>
+                    @endif
+                </div>
+
+                <!-- Hide / Show Details -->
+                <button type="button" onclick="toggleLeadsVisibility()" id="toggleVisibilityBtn" class="cnm-btn cnm-btn-neutral" title="Hide or show contact details">
+                    <i class="fas fa-eye-slash text-slate-500" id="visibilityIcon"></i>
+                    <span id="visibilityText">Hide Details</span>
+                </button>
+
+                <!-- Delete (shown when rows are checked) -->
+                <button onclick="bulkDelete()" id="bulkDeleteBtn" class="cnm-btn cnm-btn-danger sm:ml-auto hidden">
+                    <i class="fas fa-trash-can" aria-hidden="true"></i> Delete
+                </button>
             </div>
         </div>
 
@@ -1295,11 +1293,8 @@ function updateBulkActions() {
     
     selectedCount.textContent = `(${checkedBoxes.length} selected)`;
     
-    if (checkedBoxes.length > 0) {
-        bulkActions.classList.remove('hidden');
-    } else {
-        bulkActions.classList.add('hidden');
-    }
+    bulkActions.classList.toggle('hidden', checkedBoxes.length === 0);
+    document.getElementById('bulkDeleteBtn')?.classList.toggle('hidden', checkedBoxes.length === 0);
     
     selectAll.checked = checkedBoxes.length === checkboxes.length && checkboxes.length > 0;
     selectAll.indeterminate = checkedBoxes.length > 0 && checkedBoxes.length < checkboxes.length;
