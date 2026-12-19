@@ -7,7 +7,7 @@
 # ---------------------------------------------------------------------------
 <IfModule mod_rewrite.c>
     RewriteEngine On
-    RewriteRule ^(\.git|\.github|app|bootstrap|config|database|db|resources|routes|storage|tests|vendor|node_modules|Customernearme_Extension)(/|$) - [F,L,NC]
+    RewriteRule ^(\.git|\.github|app|bootstrap|config|database|db|resources|routes|storage|tests|vendor|node_modules|Customernearme_Extension|old)(/|$) - [F,L,NC]
 </IfModule>
 
 # Dotfiles such as .env, .env.backup, .gitignore, .htaccess
