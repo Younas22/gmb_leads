@@ -36,4 +36,27 @@ class LeadsNoFolderFilterTest extends OutreachTestCase
         $this->assertStringContainsString('data-lead-id="' . $inFolder->id . '"', $html);
         $this->assertStringNotContainsString('data-lead-id="' . $loose->id . '"', $html);
     }
+
+    public function test_many_folders_show_three_chips_and_a_more_button_but_all_in_the_dropdown(): void
+    {
+        $user = $this->seller();
+        $folders = collect(range(1, 6))->map(fn ($i) => LeadFolder::create(['user_id' => $user->id, 'name' => "Folder {$i}", 'color' => 'blue']));
+        // Folder 6 has the most leads, so it gets a chip
+        $folders[5]->leads()->attach([$this->leadFor($user)->id, $this->leadFor($user)->id]);
+
+        $html = $this->actingAs($user)->get(route('user.leads'))->assertOk()->getContent();
+        $bar = substr($html, strpos($html, 'data-testid="folders-bar"'));
+        $bar = substr($bar, 0, strpos($bar, 'Manage Folders'));
+
+        $this->assertSame(1 + 3 + 1, substr_count($bar, 'class="cnm-fchip')); // No folder + 3 folders + "more"
+        $this->assertStringContainsString('+3 more', $bar);
+        $this->assertStringContainsString('Folder 6', $bar);
+        foreach ($folders as $f) {
+            $this->assertStringContainsString('value="' . $f->id . '"', $bar); // every folder is in the dropdown
+        }
+
+        // An open folder outside the top 3 still gets a chip
+        $html = $this->actingAs($user)->get(route('user.leads', ['folder_id' => $folders[0]->id]))->assertOk()->getContent();
+        $this->assertMatchesRegularExpression('/aria-current="true"\s+class="cnm-fchip is-active" title="Folder 1"/', $html);
+    }
 }

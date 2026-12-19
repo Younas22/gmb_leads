@@ -91,12 +91,23 @@
     .cnm-leads .cnm-f .select2-container--default .select2-selection--single .select2-selection__rendered { padding-left: 34px !important; }
 
     /* Folder chips */
-    .cnm-fchip { display: inline-flex; align-items: center; gap: 8px; height: 36px; padding: 0 13px; border-radius: 10px; border: 1px solid #e2e8f0; background: #fff; color: #0f172a; font-size: 13px; font-weight: 500; white-space: nowrap; transition: background-color .15s, border-color .15s; }
+    .cnm-fchip { display: inline-flex; align-items: center; gap: 6px; height: 34px; padding: 0 11px; border-radius: 10px; border: 1px solid #e2e8f0; background: #fff; color: #0f172a; font-size: 12.5px; flex-shrink: 0; font-weight: 500; white-space: nowrap; transition: background-color .15s, border-color .15s; }
     .cnm-fchip:hover { background: #f8fafc; border-color: #cbd5e1; }
     .cnm-fchip .n { color: #64748b; font-weight: 400; }
     .cnm-fchip.is-active { background: #0f172a; border-color: #0f172a; color: #fff; }
     .cnm-fchip.is-active i, .cnm-fchip.is-active .n { color: #fff; }
     .cnm-fchip:focus-visible { outline: 2px solid #f97316; outline-offset: 2px; }
+
+    /* Actions row: phones stack; wider screens stay on one row, shortening labels and
+       only then wrapping, so nothing spills out of the card (see cnmFitActions) */
+    .cnm-actions { flex-wrap: wrap; }
+    @media (min-width: 640px) {
+        .cnm-actions { flex-wrap: nowrap; }
+        .cnm-actions.is-wrap { flex-wrap: wrap; }
+        .cnm-actions.is-compact, .cnm-actions.is-compact .cnm-actions-group { gap: 6px; }
+        .cnm-actions.is-compact .cnm-btn { padding: 0 10px; }
+        .cnm-actions.is-compact .cnm-lbl-x { display: none !important; }
+    }
 
     /* Row actions */
     .cnm-act { width: 30px; height: 26px; display: inline-flex; align-items: center; justify-content: center; border-radius: 7px; color: #fff; font-size: 11px; transition: background-color .15s; }
@@ -455,53 +466,69 @@
 @php
     $folderBaseParams = request()->except(['folder_id', 'page']);
     $folderDots = ['blue' => 'text-blue-500', 'green' => 'text-green-500', 'purple' => 'text-purple-500', 'red' => 'text-red-500', 'orange' => 'text-orange-500', 'pink' => 'text-pink-500', 'teal' => 'text-teal-500'];
+    // Quick chips: the 3 biggest folders (plus the open one); the rest live in the dropdown and in Manage Folders
+    $chipFolders = $folders->sortByDesc('leads_count')->take(3);
+    if ($folderId && $folderId !== 'none' && !$chipFolders->contains('id', (int) $folderId)) {
+        $openFolder = $folders->firstWhere('id', (int) $folderId);
+        if ($openFolder) {
+            $chipFolders = $chipFolders->take(2)->push($openFolder);
+        }
+    }
+    $moreFolders = $folders->count() - $chipFolders->count();
 @endphp
-<div class="bg-white rounded-2xl border border-slate-200 mb-3 px-3 sm:px-4 py-2.5 flex flex-wrap lg:flex-nowrap items-center gap-2.5">
+<div class="bg-white rounded-2xl border border-slate-200 mb-3 px-3 sm:px-4 py-2.5 flex flex-wrap xl:flex-nowrap items-center gap-2.5" data-testid="folders-bar">
     <span class="inline-flex items-center gap-2 text-[14px] font-semibold text-slate-900 flex-shrink-0 pr-1">
         <i class="far fa-folder text-orange-500 text-[17px]" aria-hidden="true"></i> Folders
+        @if($folders->count() > 0)<span class="text-[12px] font-normal text-slate-400">({{ $folders->count() }})</span>@endif
     </span>
 
     @if($folders->count() > 0)
         <label for="folderJump" class="sr-only">Folder</label>
-        <select id="folderJump" class="cnm-select !w-44 flex-shrink-0" onchange="if (this.selectedOptions[0].dataset.url) window.location = this.selectedOptions[0].dataset.url">
+        <select id="folderJump" class="cnm-select sm:!w-48 flex-1 sm:flex-none min-w-0" onchange="if (this.selectedOptions[0].dataset.url) window.location = this.selectedOptions[0].dataset.url">
             <option value="" data-url="{{ route('user.leads', $folderBaseParams) }}" {{ !$folderId ? 'selected' : '' }}>All Folders</option>
-            <option value="none" data-url="{{ route('user.leads', array_merge($folderBaseParams, ['folder_id' => 'none'])) }}" {{ $folderId === 'none' ? 'selected' : '' }}>No folder</option>
+            <option value="none" data-url="{{ route('user.leads', array_merge($folderBaseParams, ['folder_id' => 'none'])) }}" {{ $folderId === 'none' ? 'selected' : '' }}>No folder ({{ $noFolderCount }})</option>
             @foreach($folders as $folder)
-                <option value="{{ $folder->id }}" data-url="{{ route('user.leads', array_merge($folderBaseParams, ['folder_id' => $folder->id])) }}" {{ (string) $folderId === (string) $folder->id ? 'selected' : '' }}>{{ $folder->name }}</option>
+                <option value="{{ $folder->id }}" title="{{ $folder->name }}" data-url="{{ route('user.leads', array_merge($folderBaseParams, ['folder_id' => $folder->id])) }}" {{ (string) $folderId === (string) $folder->id ? 'selected' : '' }}>{{ \Illuminate\Support\Str::limit($folder->name, 28) }} ({{ $folder->leads_count }})</option>
             @endforeach
         </select>
 
-        <div class="flex items-center gap-2 overflow-x-auto pb-0.5 min-w-0 flex-1">
+        <div class="flex items-center gap-2 overflow-x-auto pb-0.5 min-w-0 w-full xl:w-auto xl:flex-1 order-last xl:order-none">
             <a href="{{ route('user.leads', array_merge($folderBaseParams, ['folder_id' => 'none'])) }}" @if($folderId === 'none') aria-current="true" @endif
                data-testid="folder-filter-none" title="Leads that are not in any folder"
                class="cnm-fchip {{ $folderId === 'none' ? 'is-active' : '' }}">
-                <i class="fas fa-folder text-blue-500" aria-hidden="true"></i>
+                <i class="far fa-folder text-slate-500" aria-hidden="true"></i>
                 No folder
                 <span class="n">({{ $noFolderCount }})</span>
             </a>
 
-            @foreach($folders as $folder)
+            @foreach($chipFolders as $folder)
                 @php $isActive = (string) $folderId === (string) $folder->id; @endphp
                 <a href="{{ route('user.leads', array_merge($folderBaseParams, ['folder_id' => $folder->id])) }}" @if($isActive) aria-current="true" @endif
-                   class="cnm-fchip {{ $isActive ? 'is-active' : '' }}">
+                   class="cnm-fchip {{ $isActive ? 'is-active' : '' }}" title="{{ $folder->name }}">
                     <i class="fas fa-folder {{ $folderDots[$folder->color] ?? $folderDots['blue'] }}" aria-hidden="true"></i>
-                    {{ $folder->name }}
+                    <span class="max-w-[90px] sm:max-w-[110px] truncate">{{ $folder->name }}</span>
                     <span class="n">({{ $folder->leads_count }})</span>
                 </a>
             @endforeach
+
+            @if($moreFolders > 0)
+                <button type="button" onclick="openFolderModal([], 'manage')" class="cnm-fchip !border-dashed !text-slate-600" data-testid="folders-more">
+                    +{{ $moreFolders }} more
+                </button>
+            @endif
         </div>
     @else
         <span class="text-[12.5px] text-slate-500 flex-1">No folders yet. Create one to group your leads.</span>
     @endif
 
-    <span class="hidden lg:block w-px h-7 bg-slate-200 flex-shrink-0" aria-hidden="true"></span>
-    <button type="button" onclick="openFolderModal([], 'create')" class="cnm-btn cnm-btn-neutral flex-shrink-0">
+    <span class="hidden xl:block w-px h-7 bg-slate-200 flex-shrink-0" aria-hidden="true"></span>
+    <button type="button" onclick="openFolderModal([], 'manage')" class="cnm-btn cnm-btn-neutral flex-shrink-0 ml-auto xl:ml-0">
         <i class="fas fa-plus text-[11px]" aria-hidden="true"></i> Manage Folders
     </button>
 </div>
 
     @if($leads->count() > 0)
-        <!-- D · Bulk / page actions -->
+        <!-- D · Bulk / page actions: one row on large screens, stacked on phones -->
         @php
             $exportLimit = Auth::user()->getFeatureLimit('export_leads');
             $todayExportCount = \App\Models\ExportHistory::where('user_id', Auth::id())
@@ -511,88 +538,94 @@
         @endphp
 
         <div class="bg-white rounded-t-2xl border border-slate-200 border-b-0">
-            <div class="px-3 sm:px-4 py-2.5 flex flex-wrap items-center gap-2">
+            <div id="cnmActions" class="cnm-actions px-3 sm:px-4 py-2.5 flex items-center gap-2">
 
                 <!-- Select all -->
-                <label for="selectAll" class="inline-flex items-center gap-2.5 h-9 pr-1 cursor-pointer">
-                    <input type="checkbox" id="selectAll" class="w-[18px] h-[18px] rounded border-slate-300 accent-orange-500 cursor-pointer">
-                    <span class="text-[13.5px] font-semibold text-slate-900">Select All</span>
-                </label>
-                <span id="selectedCount" class="text-[12.5px] text-slate-500" aria-live="polite">(0 selected)</span>
+                <div class="flex items-center gap-2 flex-shrink-0">
+                    <label for="selectAll" class="inline-flex items-center gap-2.5 h-9 pr-1 cursor-pointer">
+                        <input type="checkbox" id="selectAll" class="w-[18px] h-[18px] rounded border-slate-300 accent-orange-500 cursor-pointer">
+                        <span class="text-[13.5px] font-semibold text-slate-900 whitespace-nowrap">Select All</span>
+                    </label>
+                    <span id="selectedCount" class="text-[12.5px] text-slate-500 whitespace-nowrap" aria-live="polite">(0 selected)</span>
+                </div>
+
+                <!-- Delete (phones: top row, right; larger screens: last) -->
+                <div id="bulkDeleteWrap" class="hidden ml-auto sm:order-last flex-shrink-0">
+                    <button onclick="bulkDelete()" class="cnm-btn cnm-btn-danger">
+                        <i class="fas fa-trash-can" aria-hidden="true"></i> Delete
+                    </button>
+                </div>
 
                 <!-- Bulk actions (shown when rows are checked) -->
-                <div id="bulkActions" class="flex flex-wrap items-center gap-2 hidden">
-                    <span class="hidden sm:block w-px h-7 bg-slate-200 mx-1" aria-hidden="true"></span>
-                    <label for="bulkStatus" class="sr-only">Change Status</label>
-                    <select id="bulkStatus" class="cnm-select is-sm !w-auto">
-                        <option value="">Change Status</option>
-                        <option value="not_contacted">Not Contacted</option>
-                        <option value="contacted">Contacted</option>
-                        <option value="responded">Responded</option>
-                        <option value="converted">Converted</option>
-                        <option value="closed">Closed</option>
-                    </select>
-                    <button onclick="bulkUpdateStatus()" class="cnm-btn cnm-btn-navy">
-                        <i class="fas fa-check" aria-hidden="true"></i> Update Status
-                    </button>
-                    <button onclick="openFolderModal(getSelectedLeadIds(), 'move')" class="cnm-btn cnm-btn-neutral">
-                        <i class="fas fa-folder-open text-slate-500" aria-hidden="true"></i> Move to Folder
-                    </button>
-                    <button onclick="addSelectedToLeadCenter()" class="cnm-btn cnm-btn-neutral">
-                        <i class="fas fa-bullseye text-slate-500" aria-hidden="true"></i> Add to Lead Center
-                    </button>
-                    @if(\App\Services\PlanFeatures::enabled(auth()->user(), 'ai_sales_profile_enabled'))
-                        <button type="button" onclick="cnmOpenAnalyze(getSelectedLeadIds())" class="cnm-btn cnm-btn-primary" data-testid="analyze-with-ai">
-                            <i class="fas fa-wand-magic-sparkles" aria-hidden="true"></i> Analyze with AI
+                <div id="bulkActions" class="hidden w-full sm:w-auto flex-shrink-0">
+                    <div class="cnm-actions-group grid grid-cols-2 gap-2 sm:flex sm:items-center">
+                        <span class="hidden sm:block w-px h-7 bg-slate-200 mx-1" aria-hidden="true"></span>
+                        <label for="bulkStatus" class="sr-only">Change Status</label>
+                        <select id="bulkStatus" class="cnm-select is-sm sm:!w-auto">
+                            <option value="">Change Status</option>
+                            <option value="not_contacted">Not Contacted</option>
+                            <option value="contacted">Contacted</option>
+                            <option value="responded">Responded</option>
+                            <option value="converted">Converted</option>
+                            <option value="closed">Closed</option>
+                        </select>
+                        <button onclick="bulkUpdateStatus()" class="cnm-btn cnm-btn-navy">
+                            <i class="fas fa-check" aria-hidden="true"></i> Update<span class="cnm-lbl-x">&nbsp;Status</span>
                         </button>
-                    @endif
+                        <button onclick="openFolderModal(getSelectedLeadIds(), 'move')" class="cnm-btn cnm-btn-neutral" title="Move to Folder" aria-label="Move to Folder">
+                            <i class="fas fa-folder-open text-slate-500" aria-hidden="true"></i><span class="cnm-lbl-x">Move to Folder</span>
+                        </button>
+                        <button onclick="addSelectedToLeadCenter()" class="cnm-btn cnm-btn-neutral" title="Add to Lead Center" aria-label="Add to Lead Center">
+                            <i class="fas fa-bullseye text-slate-500" aria-hidden="true"></i><span class="cnm-lbl-x">Add to Lead Center</span>
+                        </button>
+                        @if(\App\Services\PlanFeatures::enabled(auth()->user(), 'ai_sales_profile_enabled'))
+                            <button type="button" onclick="cnmOpenAnalyze(getSelectedLeadIds())" class="cnm-btn cnm-btn-primary col-span-2" data-testid="analyze-with-ai" title="Analyze with AI">
+                                <i class="fas fa-wand-magic-sparkles" aria-hidden="true"></i> Analyze<span class="cnm-lbl-x">&nbsp;with AI</span>
+                            </button>
+                        @endif
+                    </div>
                 </div>
 
-                <!-- SEO Analytics -->
-                @if($hasSeoAccess)
-                    <button type="button" onclick="startSeoAnalytics()" id="seoAnalyticsBtn" class="cnm-btn cnm-btn-purple">
-                        <i class="fas fa-chart-simple" aria-hidden="true"></i> SEO Analytics
-                    </button>
-                @else
-                    <button type="button" onclick="showSeoUpgradeModal()" class="cnm-btn cnm-btn-locked">
-                        <i class="fas fa-lock" aria-hidden="true"></i> SEO Analytics
-                    </button>
-                @endif
-
-                <!-- Export -->
-                <div class="relative inline-block">
-                    @if($canExport)
-                        <button type="button" onclick="toggleExportDropdown()" aria-haspopup="true" class="cnm-btn cnm-btn-neutral">
-                            <i class="fas fa-download text-slate-600" aria-hidden="true"></i> Export
-                            <i class="fas fa-chevron-down text-[10px] text-slate-500" aria-hidden="true"></i>
+                <!-- Always-visible tools -->
+                <div class="cnm-actions-group grid grid-cols-3 gap-2 w-full sm:w-auto sm:flex sm:items-center flex-shrink-0">
+                    @if($hasSeoAccess)
+                        <button type="button" onclick="startSeoAnalytics()" id="seoAnalyticsBtn" class="cnm-btn cnm-btn-purple" title="SEO Analytics">
+                            <i class="fas fa-chart-simple" aria-hidden="true"></i> SEO<span class="hidden sm:inline cnm-lbl-x">&nbsp;Analytics</span>
                         </button>
-                        <div id="exportDropdown" class="hidden absolute left-0 sm:left-auto sm:right-0 mt-2 w-48 rounded-xl shadow-lg bg-white border border-slate-200 z-20 overflow-hidden py-1">
-                            <a href="{{ route('user.leads.export', request()->all()) }}"
-                               class="flex items-center gap-2.5 px-3.5 py-2 text-[13px] text-slate-700 hover:bg-orange-50 hover:text-orange-700 transition-colors">
-                                <i class="fas fa-file-csv text-blue-500 w-4 text-center" aria-hidden="true"></i> Export as CSV
-                            </a>
-                            <a href="{{ route('user.leads.export.excel', request()->all()) }}"
-                               class="flex items-center gap-2.5 px-3.5 py-2 text-[13px] text-slate-700 hover:bg-orange-50 hover:text-orange-700 transition-colors">
-                                <i class="fas fa-file-excel text-green-600 w-4 text-center" aria-hidden="true"></i> Export as Excel
-                            </a>
-                        </div>
                     @else
-                        <button type="button" onclick="showExportLimitModal()" class="cnm-btn cnm-btn-locked">
-                            <i class="fas fa-download" aria-hidden="true"></i> Export <i class="fas fa-lock text-[10px]" aria-hidden="true"></i>
+                        <button type="button" onclick="showSeoUpgradeModal()" class="cnm-btn cnm-btn-locked" title="SEO Analytics (upgrade)">
+                            <i class="fas fa-lock" aria-hidden="true"></i> SEO<span class="hidden sm:inline cnm-lbl-x">&nbsp;Analytics</span>
                         </button>
                     @endif
+
+                    <div class="relative">
+                        @if($canExport)
+                            <button type="button" onclick="toggleExportDropdown()" aria-haspopup="true" class="cnm-btn cnm-btn-neutral w-full">
+                                <i class="fas fa-download text-slate-600" aria-hidden="true"></i> Export
+                                <i class="fas fa-chevron-down text-[10px] text-slate-500" aria-hidden="true"></i>
+                            </button>
+                            <div id="exportDropdown" class="hidden absolute right-0 mt-2 w-48 rounded-xl shadow-lg bg-white border border-slate-200 z-20 overflow-hidden py-1">
+                                <a href="{{ route('user.leads.export', request()->all()) }}"
+                                   class="flex items-center gap-2.5 px-3.5 py-2 text-[13px] text-slate-700 hover:bg-orange-50 hover:text-orange-700 transition-colors">
+                                    <i class="fas fa-file-csv text-blue-500 w-4 text-center" aria-hidden="true"></i> Export as CSV
+                                </a>
+                                <a href="{{ route('user.leads.export.excel', request()->all()) }}"
+                                   class="flex items-center gap-2.5 px-3.5 py-2 text-[13px] text-slate-700 hover:bg-orange-50 hover:text-orange-700 transition-colors">
+                                    <i class="fas fa-file-excel text-green-600 w-4 text-center" aria-hidden="true"></i> Export as Excel
+                                </a>
+                            </div>
+                        @else
+                            <button type="button" onclick="showExportLimitModal()" class="cnm-btn cnm-btn-locked w-full">
+                                <i class="fas fa-download" aria-hidden="true"></i> Export <i class="fas fa-lock text-[10px]" aria-hidden="true"></i>
+                            </button>
+                        @endif
+                    </div>
+
+                    <button type="button" onclick="toggleLeadsVisibility()" id="toggleVisibilityBtn" class="cnm-btn cnm-btn-neutral" title="Hide or show contact details">
+                        <i class="fas fa-eye-slash text-slate-500" id="visibilityIcon"></i>
+                        <span id="visibilityText" class="cnm-lbl-x">Hide Details</span>
+                    </button>
                 </div>
-
-                <!-- Hide / Show Details -->
-                <button type="button" onclick="toggleLeadsVisibility()" id="toggleVisibilityBtn" class="cnm-btn cnm-btn-neutral" title="Hide or show contact details">
-                    <i class="fas fa-eye-slash text-slate-500" id="visibilityIcon"></i>
-                    <span id="visibilityText">Hide Details</span>
-                </button>
-
-                <!-- Delete (shown when rows are checked) -->
-                <button onclick="bulkDelete()" id="bulkDeleteBtn" class="cnm-btn cnm-btn-danger sm:ml-auto hidden">
-                    <i class="fas fa-trash-can" aria-hidden="true"></i> Delete
-                </button>
             </div>
         </div>
 
@@ -1109,8 +1142,15 @@
 
                 <!-- Existing Folders -->
                 <div id="folderListSection">
-                    <p class="text-xs font-semibold text-gray-500 uppercase tracking-wide mb-2">Your Folders</p>
-                    <div id="folderList" class="space-y-2 max-h-52 overflow-y-auto pr-1">
+                    <div class="flex items-center justify-between gap-3 mb-2">
+                        <p class="text-xs font-semibold text-gray-500 uppercase tracking-wide">Your Folders <span id="folderListCount" class="normal-case font-normal text-gray-400"></span></p>
+                    </div>
+                    <div class="relative mb-2" id="folderSearchWrap">
+                        <i class="fas fa-search absolute left-3 top-1/2 -translate-y-1/2 text-gray-400 text-xs pointer-events-none" aria-hidden="true"></i>
+                        <input id="folderSearch" type="search" placeholder="Search folders…" oninput="filterFolderList(this.value)" aria-label="Search folders"
+                               class="w-full border border-gray-200 rounded-lg pl-8 pr-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-orange-200 focus:border-orange-400">
+                    </div>
+                    <div id="folderList" class="space-y-2 max-h-[45vh] overflow-y-auto pr-1">
                         <p class="text-sm text-gray-400 italic">Loading folders…</p>
                     </div>
                 </div>
@@ -1284,6 +1324,25 @@ document.querySelectorAll('.lead-checkbox').forEach(cb => {
     cb.addEventListener('change', updateBulkActions);
 });
 
+// Keep the actions row inside the card: full labels if they fit, else short labels, else wrap
+function cnmFitActions() {
+    const row = document.getElementById('cnmActions');
+    if (!row) return;
+    row.classList.remove('is-compact', 'is-wrap');
+    if (window.innerWidth < 640) return; // phones use the stacked layout
+    const overflows = () => row.scrollWidth > row.clientWidth + 1;
+    if (overflows()) row.classList.add('is-compact');
+    if (overflows()) row.classList.add('is-wrap');
+}
+document.addEventListener('DOMContentLoaded', () => {
+    const row = document.getElementById('cnmActions');
+    if (!row) return;
+    cnmFitActions();
+    if (window.ResizeObserver) new ResizeObserver(() => cnmFitActions()).observe(row.parentElement);
+    else window.addEventListener('resize', cnmFitActions);
+    document.fonts?.ready.then(cnmFitActions);
+});
+
 function updateBulkActions() {
     const checkboxes = document.querySelectorAll('.lead-checkbox');
     const checkedBoxes = document.querySelectorAll('.lead-checkbox:checked');
@@ -1294,7 +1353,8 @@ function updateBulkActions() {
     selectedCount.textContent = `(${checkedBoxes.length} selected)`;
     
     bulkActions.classList.toggle('hidden', checkedBoxes.length === 0);
-    document.getElementById('bulkDeleteBtn')?.classList.toggle('hidden', checkedBoxes.length === 0);
+    document.getElementById('bulkDeleteWrap')?.classList.toggle('hidden', checkedBoxes.length === 0);
+    cnmFitActions();
     
     selectAll.checked = checkedBoxes.length === checkboxes.length && checkboxes.length > 0;
     selectAll.indeterminate = checkedBoxes.length > 0 && checkedBoxes.length < checkboxes.length;
@@ -2589,10 +2649,12 @@ function openFolderModal(leadIds, mode) {
         sub.textContent   = _folderLeadIds.length + ' lead(s) selected';
         createBtn.classList.remove('hidden');
     } else {
-        title.textContent = 'Create Folder';
-        sub.textContent   = '';
+        title.textContent = 'Manage Folders';
+        sub.textContent   = 'Open, find or delete folders, or create a new one';
         createBtn.classList.add('hidden');
     }
+    const folderSearch = document.getElementById('folderSearch');
+    if (folderSearch) folderSearch.value = '';
 
     // Reset color picker
     document.querySelectorAll('.color-dot').forEach(d => {
@@ -2646,13 +2708,13 @@ function loadFolders() {
         };
         list.innerHTML = folders.map(f => {
             const cc = colorMap[f.color] || colorMap.blue;
-            return `<div class="flex items-center justify-between p-2.5 border border-gray-100 rounded-xl hover:bg-gray-50 transition-colors group">
+            return `<div class="cnm-folder-row flex items-center justify-between p-2.5 border border-gray-100 rounded-xl hover:bg-gray-50 transition-colors group" data-name="${cnmEscape(String(f.name).toLowerCase())}">
                 <div class="flex items-center gap-2">
                     <span class="inline-flex items-center justify-center w-7 h-7 rounded-lg ${cc} text-xs font-bold">
                         <i class="fas fa-folder"></i>
                     </span>
-                    <div>
-                        <p class="text-sm font-medium text-gray-900">${cnmEscape(f.name)}</p>
+                    <div class="min-w-0">
+                        <p class="text-sm font-medium text-gray-900 truncate">${cnmEscape(f.name)}</p>
                         <p class="text-xs text-gray-400">${f.leads_count} lead${f.leads_count !== 1 ? 's' : ''}</p>
                     </div>
                 </div>
@@ -2660,17 +2722,39 @@ function loadFolders() {
                     ${_folderMode === 'move' ? `<button onclick="moveLeadsToFolder(${parseInt(f.id, 10)}, ${cnmEscape(JSON.stringify(String(f.name)))})"
                         class="bg-indigo-600 hover:bg-indigo-700 text-white px-3 py-1.5 rounded-lg text-xs font-medium transition-colors">
                         Move Here
-                    </button>` : ''}
+                    </button>` : `<a href="${cnmFolderUrl(f.id)}" class="text-xs font-medium text-slate-700 border border-slate-200 hover:border-orange-300 hover:text-orange-600 px-2.5 py-1.5 rounded-lg transition-colors">View</a>`}
                     <button onclick="deleteFolder(${parseInt(f.id, 10)}, ${cnmEscape(JSON.stringify(String(f.name)))}, this)"
-                        class="opacity-0 group-hover:opacity-100 text-red-400 hover:text-red-600 w-6 h-6 flex items-center justify-center rounded transition-all"
+                        class="text-red-400 hover:text-red-600 hover:bg-red-50 w-7 h-7 flex items-center justify-center rounded-lg transition-all"
                         title="Delete folder">
                         <i class="fas fa-trash-alt text-xs"></i>
                     </button>
                 </div>
             </div>`;
-        }).join('');
+        }).join('') + '<p id="folderNoMatch" class="hidden text-sm text-gray-400 italic">No folder matches your search.</p>';
+        const countEl = document.getElementById('folderListCount');
+        if (countEl) countEl.textContent = '(' + folders.length + ')';
+        filterFolderList(document.getElementById('folderSearch')?.value || '');
     })
     .catch(() => { list.innerHTML = '<p class="text-sm text-red-400">Failed to load folders.</p>'; });
+}
+
+// Folder list in the modal: filter by name
+function filterFolderList(q) {
+    q = String(q || '').trim().toLowerCase();
+    let shown = 0;
+    document.querySelectorAll('#folderList .cnm-folder-row').forEach(row => {
+        const match = !q || row.dataset.name.includes(q);
+        row.classList.toggle('hidden', !match);
+        if (match) shown++;
+    });
+    document.getElementById('folderNoMatch')?.classList.toggle('hidden', shown > 0);
+}
+
+// Leads list filtered to one folder (keeps the other filters)
+function cnmFolderUrl(id) {
+    const url = new URL(@json(route('user.leads', request()->except(['folder_id', 'page']))), window.location.origin);
+    url.searchParams.set('folder_id', parseInt(id, 10));
+    return url.toString();
 }
 
 function moveLeadsToFolder(folderId, folderName) {
