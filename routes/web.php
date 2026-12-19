@@ -195,6 +195,9 @@ Route::middleware(['web', 'auth'])->group(function () {
                 Route::get('/leads', [LeadsController::class, 'index'])->name('leads');
                 Route::get('/leads/export', [LeadsController::class, 'export'])->name('leads.export');
                 Route::get('/leads/export-excel', [LeadsController::class, 'exportExcel'])->name('leads.export.excel');
+                Route::get('/leads/import/sample', [App\Http\Controllers\LeadImportController::class, 'sample'])->name('leads.import.sample');
+                Route::post('/leads/import/preview', [App\Http\Controllers\LeadImportController::class, 'preview'])->middleware('throttle:20,1')->name('leads.import.preview');
+                Route::post('/leads/import', [App\Http\Controllers\LeadImportController::class, 'store'])->middleware('throttle:10,1')->name('leads.import');
                 Route::get('/leads/{id}', [LeadsController::class, 'show'])->name('leads.show');
                 Route::post('/leads/{id}/status', [LeadsController::class, 'updateStatus'])->name('leads.status');
                 Route::post('/leads/{id}/notes', [LeadsController::class, 'updateNotes'])->name('leads.notes');

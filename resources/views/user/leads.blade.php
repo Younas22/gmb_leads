@@ -173,6 +173,10 @@
                 <a href="{{ route('user.email-analytics.index') }}" class="text-[12px] text-orange-600 hover:underline"><i class="fas fa-chart-line mr-1" aria-hidden="true"></i>Email Analytics</a>
             @endif
         </div>
+        <div class="flex flex-wrap items-center gap-2">
+        <button type="button" onclick="openLeadImport()" class="cnm-btn cnm-btn-neutral" data-testid="import-leads">
+            <i class="fas fa-file-import text-orange-500" aria-hidden="true"></i> Import Leads
+        </button>
         @if($exportLimit !== -1)
             <div class="flex items-center gap-2.5 rounded-lg border border-blue-100 bg-white pl-3 pr-2 py-1">
                 <i class="fas fa-download text-blue-600 text-sm" aria-hidden="true"></i>
@@ -188,6 +192,7 @@
                 @endif
             </div>
         @endif
+        </div>
     </div>
 
     <!-- Success/Error Messages -->
@@ -1012,6 +1017,8 @@
     @endif
 </div>
 
+
+@include('user.leads._import-modal')
 
 <!-- Lead Details Panel -->
 <div id="leadDetailsPanel" class="fixed inset-y-0 right-0 w-96 bg-white shadow-2xl transform translate-x-full transition-transform duration-300 ease-in-out z-50">
