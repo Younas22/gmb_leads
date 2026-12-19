@@ -61,7 +61,7 @@
             <div class="flex items-center justify-between mb-4">
                 <h3 class="text-lg font-semibold text-gray-800">All Users</h3>
             </div>
-            <form method="GET" action="{{ route('admin.users') }}" class="flex flex-col lg:flex-row lg:items-center gap-3">
+            <form method="GET" action="{{ route('admin.users') }}" class="flex flex-col lg:flex-row lg:flex-wrap lg:items-center gap-3">
                 <div class="relative flex-1 lg:max-w-xs">
                     <input type="text" name="search" value="{{ request('search') }}" placeholder="Search by name or email..."
                         class="w-full pl-10 pr-4 py-2 border border-gray-300 rounded-lg text-sm focus:ring-2 focus:ring-primary-500 focus:border-primary-500">
@@ -81,6 +81,14 @@
                     <option value="inactive" {{ request('status') == 'inactive' ? 'selected' : '' }}>Inactive</option>
                 </select>
 
+                <select name="subscription" class="px-3 py-2 border border-gray-300 rounded-lg text-sm cursor-pointer focus:ring-2 focus:ring-primary-500 focus:border-primary-500">
+                    <option value="">All Subscriptions</option>
+                    <option value="active" {{ request('subscription') == 'active' ? 'selected' : '' }}>Active subscription</option>
+                    <option value="paid" {{ request('subscription') == 'paid' ? 'selected' : '' }}>Active: paid plan</option>
+                    <option value="trial" {{ request('subscription') == 'trial' ? 'selected' : '' }}>Active: trial only</option>
+                    <option value="none" {{ request('subscription') == 'none' ? 'selected' : '' }}>No active subscription</option>
+                </select>
+
                 <select name="login_type" class="px-3 py-2 border border-gray-300 rounded-lg text-sm cursor-pointer focus:ring-2 focus:ring-primary-500 focus:border-primary-500">
                     <option value="">All Login Types</option>
                     <option value="custom" {{ request('login_type') == 'custom' ? 'selected' : '' }}>Email</option>
@@ -97,7 +105,7 @@
                     <button type="submit" class="px-4 py-2 bg-primary-600 text-white rounded-lg text-sm font-medium hover:bg-primary-700 transition-colors">
                         <i class="fas fa-filter mr-1"></i> Filter
                     </button>
-                    @if(request()->anyFilled(['search', 'user_type', 'status', 'login_type', 'whatsapp']))
+                    @if(request()->anyFilled(['search', 'user_type', 'status', 'subscription', 'login_type', 'whatsapp']))
                     <a href="{{ route('admin.users') }}" class="px-4 py-2 border border-gray-300 rounded-lg text-sm font-medium text-gray-700 hover:bg-gray-50 transition-colors">
                         Clear
                     </a>
@@ -117,6 +125,7 @@
                         <th class="px-6 py-3 text-left text-xs font-semibold text-gray-600 uppercase tracking-wider">Login Type</th>
                         <th class="px-6 py-3 text-left text-xs font-semibold text-gray-600 uppercase tracking-wider">Password</th>
                         <th class="px-6 py-3 text-left text-xs font-semibold text-gray-600 uppercase tracking-wider">Status</th>
+                        <th class="px-6 py-3 text-left text-xs font-semibold text-gray-600 uppercase tracking-wider">Subscription</th>
                         <th class="px-6 py-3 text-left text-xs font-semibold text-gray-600 uppercase tracking-wider">Credits</th>
                         <th class="px-6 py-3 text-left text-xs font-semibold text-gray-600 uppercase tracking-wider">New Signups</th>
                         <th class="px-6 py-3 text-left text-xs font-semibold text-gray-600 uppercase tracking-wider">Joined</th>
@@ -213,6 +222,25 @@
                                     <span class="w-1.5 h-1.5 rounded-full bg-red-500 mr-1.5"></span>
                                     Inactive
                                 </span>
+                            @endif
+                        </td>
+                        <td class="px-6 py-4 whitespace-nowrap">
+                            @php $uSub = ($u->company ?? $u)->subscriptions->first(); @endphp
+                            @if($uSub)
+                                <p class="text-sm font-medium text-gray-800">
+                                    {{ $uSub->package?->name ?? 'Plan' }}
+                                    @if($uSub->is_trial)
+                                        <span class="ml-1 px-2 py-0.5 rounded-full text-xs font-medium bg-yellow-100 text-yellow-800">Trial</span>
+                                    @elseif($uSub->is_giveaway)
+                                        <span class="ml-1 px-2 py-0.5 rounded-full text-xs font-medium bg-amber-100 text-amber-800">Giveaway</span>
+                                    @endif
+                                </p>
+                                <p class="text-xs text-gray-500">{{ $uSub->end_date ? 'Until ' . $uSub->end_date->format('M d, Y') : 'No end date' }}</p>
+                                @if($u->company)
+                                    <p class="text-xs text-gray-500">Through company</p>
+                                @endif
+                            @else
+                                <span class="text-sm text-gray-400">{{ $u->user_type === 'admin' ? 'N/A' : 'None' }}</span>
                             @endif
                         </td>
                         <td class="px-6 py-4 whitespace-nowrap">

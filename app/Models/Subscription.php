@@ -90,6 +90,16 @@ class Subscription extends Model
     }
 
     /**
+     * Scope to subscriptions running right now: active and not past the end date
+     * (same rule as User::activeSubscription()).
+     */
+    public function scopeRunning($query)
+    {
+        return $query->where('status', 'active')
+            ->where(fn ($q) => $q->whereNull('end_date')->orWhere('end_date', '>=', now()));
+    }
+
+    /**
      * Check if subscription is active.
      */
     public function isActive()

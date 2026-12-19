@@ -379,6 +379,18 @@ class User extends Authenticatable
     }
 
     /**
+     * Scope to users with a running subscription. Team members use their company's one.
+     */
+    public function scopeWithRunningSubscription($query, ?\Closure $only = null)
+    {
+        $running = fn ($q) => $q->running()->when($only, $only);
+
+        return $query->where(fn ($q) => $q
+            ->where(fn ($own) => $own->whereNull('company_id')->whereHas('subscriptions', $running))
+            ->orWhereHas('company', fn ($company) => $company->whereHas('subscriptions', $running)));
+    }
+
+    /**
      * Get a specific feature value from user's active subscription package.
      *
      * @param string $featureKey

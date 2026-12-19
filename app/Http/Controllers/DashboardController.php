@@ -536,8 +536,31 @@ class DashboardController extends Controller
             }
         }
 
+        $notTrial = fn ($q) => $q->where('is_trial', false);
+        switch ($request->get('subscription')) {
+            case 'active':
+                $query->withRunningSubscription();
+                break;
+            case 'paid':
+                $query->withRunningSubscription(fn ($q) => $q->where('is_trial', false)->where('is_giveaway', false));
+                break;
+            case 'trial':
+                // Only on a trial: someone who also has a plan is not a trial user
+                $query->withRunningSubscription(fn ($q) => $q->where('is_trial', true))
+                    ->whereNot(fn ($q) => $q->withRunningSubscription($notTrial));
+                break;
+            case 'none':
+                $query->where('user_type', '!=', 'admin')
+                    ->whereNot(fn ($q) => $q->withRunningSubscription());
+                break;
+        }
+
         $perPage = $request->get('per_page', 10);
         $perPage = $perPage === 'all' ? PHP_INT_MAX : (int) $perPage;
+
+        // Running subscriptions for the Subscription column, plans before trials
+        $running = fn ($q) => $q->running()->with('package')->orderBy('is_trial')->orderBy('is_giveaway');
+        $query->with(['subscriptions' => $running, 'company.subscriptions' => $running]);
 
         // Get all users for admin
         $users = $query->latest()->paginate($perPage)->appends($request->query());
