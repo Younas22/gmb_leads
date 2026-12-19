@@ -420,6 +420,7 @@
     <!-- Preserve lead_category / folder across search form submissions -->
     <input type="hidden" name="lead_category" value="{{ $leadCategory ?? '' }}">
     @if(!empty($folderId))<input type="hidden" name="folder_id" value="{{ $folderId }}">@endif
+    @if($importedOnly)<input type="hidden" name="source" value="import">@endif
     @if(!empty($emailStatus))<input type="hidden" name="email_status" value="{{ $emailStatus }}">@endif
 </form>
 
@@ -443,8 +444,9 @@
     <div class="flex items-center gap-2 overflow-x-auto pb-0.5 min-w-0">
         @foreach($catPills as $catKey => $pill)
             @php
-                $isActive = ($leadCategory ?? '') === $catKey;
-                $url = route('user.leads', $catKey === '' ? $baseParams : array_merge($baseParams, ['lead_category' => $catKey]));
+                $isActive = ($leadCategory ?? '') === $catKey && !($catKey === '' && $importedOnly);
+                // "All Leads" also leaves the Imported filter
+                $url = route('user.leads', $catKey === '' ? \Illuminate\Support\Arr::except($baseParams, ['source']) : array_merge($baseParams, ['lead_category' => $catKey]));
                 $isSeoWeakPill = $catKey === 'seo_weak';
             @endphp
             @if($isSeoWeakPill && !$hasSeoAccess)
@@ -463,6 +465,16 @@
                 </a>
             @endif
         @endforeach
+        @if($importedCount > 0 || $importedOnly)
+            <span class="w-px h-6 bg-slate-200 flex-shrink-0" aria-hidden="true"></span>
+            <a href="{{ route('user.leads', $importedOnly ? request()->except(['source', 'page']) : array_merge(request()->except('page'), ['source' => 'import'])) }}"
+               @if($importedOnly) aria-current="true" @endif data-testid="imported-filter" title="Leads you added with Import"
+               class="{{ $chip }} {{ $importedOnly ? 'bg-slate-900 border-slate-900 text-white' : 'bg-sky-50/60 border-sky-200 text-sky-700 hover:bg-sky-50' }}">
+                <i class="fas fa-file-import text-[11px]" aria-hidden="true"></i>
+                Imported
+                <span class="n">({{ $importedCount }})</span>
+            </a>
+        @endif
     </div>
 </div>
 </div>
@@ -665,6 +677,11 @@
 
                                 <td>
                                     <div class="text-[13px] font-semibold text-gray-900 leading-snug break-words contact-detail" data-type="name" data-original="{{ $lead->name }}">{{ $lead->name }}</div>
+                                    @if($lead->found_via_api === \App\Models\SavedLead::SOURCE_IMPORT)
+                                        <span class="mt-1 inline-flex items-center gap-1 text-[10.5px] font-semibold px-1.5 py-0.5 rounded-md bg-slate-100 text-slate-700" title="Imported on {{ $lead->created_at->format('M d, Y') }}" data-testid="imported-badge">
+                                            <i class="fas fa-file-import" aria-hidden="true"></i> Imported
+                                        </span>
+                                    @endif
                                     @if($aiState === 'completed')
                                         <span class="mt-1 inline-flex items-center gap-1 text-[10.5px] font-semibold px-1.5 py-0.5 rounded-md bg-emerald-100 text-emerald-800" title="This lead was analysed with AI" data-testid="ai-analyzed-badge">
                                             <i class="fas fa-wand-magic-sparkles" aria-hidden="true"></i> AI analysed

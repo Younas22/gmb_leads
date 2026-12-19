@@ -153,6 +153,75 @@ class LeadImportTest extends SecurityTestCase
         $this->import($this->makeSubscribedUser(), $this->csv($csv), ['name', 'phone'])->assertJson(['saved' => 3]);
     }
 
+    public function test_duplicates_are_found_by_phone_email_and_name_across_the_team(): void
+    {
+        $company = $this->makeSubscribedUser(['user_type' => 'company']);
+        $member = $this->makeUser(['user_type' => 'team_member', 'company_id' => $company->id]);
+        $this->assertTrue($member->isTeamMember());
+        $old = fn (array $a) => SavedLead::create(['user_id' => $member->id] + $a);
+        $old(['name' => 'Old Phone', 'phone' => '+92 300 1234567']);
+        $old(['name' => 'Old Email', 'email' => 'Info@Old.example']);
+        $old(['name' => 'Old Address', 'address' => '12 Main St., Lahore']);
+        $old(['name' => 'Only Name']);
+
+        $csv = "Company Name,Phone Number,Email,Address\n"
+            . "Renamed,0300-1234567,,\n"                // same phone, other format
+            . "Other,,info@old.example,\n"              // same email
+            . "OLD ADDRESS,,,12 main st Lahore\n"       // same name and address
+            . "only name,+1 212 555 0100,,\n"           // the existing lead has only a name
+            . "Old Phone,,,\n"                          // the row has only a name
+            . "New One,+1 212 555 0147,,\n"
+            . "New Two,+1 312 555 0147,,\n"             // other area code: another number
+            . "New One Again,(212) 555-0147,,\n";       // repeated inside the file
+
+        $this->import($company, $this->csv($csv), ['name', 'phone', 'email', 'address'])->assertOk()
+            ->assertJson(['saved' => 2, 'duplicates' => 6])->assertJsonPath('duplicate_rows.0', 'Row 2: Renamed');
+        $this->assertSame(['New One', 'New Two'], SavedLead::where('user_id', $company->id)->orderBy('id')->pluck('name')->all());
+    }
+
+    public function test_a_second_import_waits_for_the_first(): void
+    {
+        $user = $this->makeSubscribedUser();
+        $lock = \Illuminate\Support\Facades\Cache::lock('lead-import:' . $user->id, 60);
+        $this->assertTrue($lock->get());
+        $this->import($user, $this->csv("Name\nA\n"), ['name'])->assertStatus(422);
+        $lock->release();
+        $this->import($user, $this->csv("Name\nA\n"), ['name'])->assertJson(['saved' => 1]);
+    }
+
+    public function test_imported_filter_lists_and_counts_only_imported_leads(): void
+    {
+        $user = $this->makeSubscribedUser();
+        $scraped = SavedLead::create(['user_id' => $user->id, 'name' => 'Scraped', 'found_via_api' => 'extension']);
+        $this->actingAs($user)->get(route('user.leads'))->assertOk()->assertDontSee('data-testid="imported-filter"', false);
+
+        $this->import($user, $this->csv("Name\nFrom Sheet\n"), ['name'])->assertJson(['saved' => 1]);
+        $imported = SavedLead::where('name', 'From Sheet')->sole();
+
+        $all = $this->get(route('user.leads'))->assertOk()->getContent();
+        $this->assertStringContainsString('data-lead-id="' . $scraped->id . '"', $all);
+        $this->assertSame(1, substr_count($all, 'data-testid="imported-badge"'));
+        $this->assertMatchesRegularExpression('/Imported\s*<span class="n">\(1\)<\/span>/', $all);
+
+        $only = $this->get(route('user.leads', ['source' => 'import']))->assertOk()->getContent();
+        $this->assertStringContainsString('data-lead-id="' . $imported->id . '"', $only);
+        $this->assertStringNotContainsString('data-lead-id="' . $scraped->id . '"', $only);
+
+        $csv = $this->get(route('user.leads.export', ['source' => 'import']))->assertOk();
+        $body = $csv->baseResponse instanceof \Symfony\Component\HttpFoundation\StreamedResponse ? $csv->streamedContent() : $csv->getContent();
+        $this->assertStringContainsString('From Sheet', $body);
+        $this->assertStringNotContainsString('Scraped', $body);
+    }
+
+    public function test_csv_separators(): void
+    {
+        $user = $this->makeSubscribedUser();
+        $this->import($user, $this->csv("Company Name;Address\nSemi Colon;1 Main St, Lahore\n"), ['name', 'address'])->assertJson(['saved' => 1]);
+        $this->import($user, $this->csv("Company Name\nOne Column Only\n"), ['name'])->assertJson(['saved' => 1]);
+        $this->assertSame(['Semi Colon', 'One Column Only'], SavedLead::orderBy('id')->pluck('name')->all());
+        $this->assertSame('1 Main St, Lahore', SavedLead::where('name', 'Semi Colon')->sole()->address);
+    }
+
     public function test_unusable_files_are_refused(): void
     {
         $user = $this->makeSubscribedUser();

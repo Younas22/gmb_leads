@@ -70,6 +70,13 @@ public function index(Request $request)
     // Build base query (all filters EXCEPT status — so stats always show all status counts)
     $query = SavedLead::whereIn('user_id', $userIds);
 
+    // Imported leads only (My Leads -> Import)
+    $importedOnly = $request->get('source') === SavedLead::SOURCE_IMPORT;
+    $importedCount = (clone $query)->where('found_via_api', SavedLead::SOURCE_IMPORT)->count();
+    if ($importedOnly) {
+        $query->where('found_via_api', SavedLead::SOURCE_IMPORT);
+    }
+
     if ($search) {
         $query->where(function($q) use ($search) {
             $q->where('name', 'LIKE', "%{$search}%")
@@ -336,7 +343,7 @@ public function index(Request $request)
         'search', 'countryId', 'stateId', 'cityId',
         'status', 'rating', 'lastReview', 'reviewsCount',
         'hasEmail', 'hasPhone', 'hasWebsite', 'selectedUserId', 'leadCategory', 'hasFollowUp',
-        'folders', 'folderId', 'noFolderCount', 'aiStates',
+        'folders', 'folderId', 'noFolderCount', 'importedOnly', 'importedCount', 'aiStates',
         'mode', 'emailStatus', 'emailStates', 'emailStats'
     ));
     
@@ -764,6 +771,10 @@ public function index(Request $request)
         // Build query with same filters
         $query = SavedLead::where('user_id', $user->id);
 
+        if ($request->get('source') === SavedLead::SOURCE_IMPORT) {
+            $query->where('found_via_api', SavedLead::SOURCE_IMPORT);
+        }
+
         if ($search) {
             $query->where(function($q) use ($search) {
                 $q->where('name', 'LIKE', "%{$search}%")
@@ -998,6 +1009,10 @@ public function index(Request $request)
 
         // Build query with same filters
         $query = SavedLead::where('user_id', $user->id);
+
+        if ($request->get('source') === SavedLead::SOURCE_IMPORT) {
+            $query->where('found_via_api', SavedLead::SOURCE_IMPORT);
+        }
 
         if ($search) {
             $query->where(function($q) use ($search) {

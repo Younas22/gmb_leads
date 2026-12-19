@@ -57,6 +57,7 @@ class LeadSheetReader
                 // Keep phone numbers such as +92300… and 0300… exactly as written
                 Cell::setValueBinder(new StringValueBinder());
                 $reader->setInputEncoding(Csv::guessEncoding($path));
+                $reader->setDelimiter($this->delimiter($path));
             } else {
                 $reader->setLoadSheetsOnly([$reader->listWorksheetNames($path)[0]]);
             }
@@ -118,6 +119,22 @@ class LeadSheetReader
         }
 
         return ['found' => $found, 'unknown' => $unknown, 'rows' => $rows];
+    }
+
+    /** The separator used most in the header line (the library's own guess can pick the space in "Company Name"). */
+    private function delimiter(string $path): string
+    {
+        $handle = fopen($path, 'r');
+        $header = str_replace("\0", '', (string) fgets($handle, 8192));
+        fclose($handle);
+
+        $counts = [];
+        foreach ([',', ';', "\t", '|'] as $delimiter) {
+            $counts[$delimiter] = substr_count($header, $delimiter);
+        }
+        arsort($counts);
+
+        return (string) array_key_first($counts);
     }
 
     private function text(Cell $cell): string

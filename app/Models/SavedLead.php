@@ -11,6 +11,9 @@ class SavedLead extends Model
     /** seo_score value meaning "checked, but PageSpeed returned no score" (retryable). */
     public const SEO_SCORE_UNAVAILABLE = -1;
 
+    /** found_via_api value of leads added from an uploaded sheet. */
+    public const SOURCE_IMPORT = 'import';
+
     protected $fillable = [
         'user_id',
         'place_id',

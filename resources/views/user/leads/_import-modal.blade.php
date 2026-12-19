@@ -41,6 +41,7 @@
 
             <div class="flex justify-end gap-2 px-5 py-4 border-t border-slate-200">
                 <button type="button" id="liCancel" onclick="closeLeadImport()" class="cnm-btn cnm-btn-neutral">Cancel</button>
+                <a id="liViewImported" href="{{ route('user.leads', ['source' => 'import']) }}" class="hidden"><span class="cnm-btn cnm-btn-primary">View imported leads</span></a>
                 <button type="button" id="liSubmit" onclick="submitLeadImport()" disabled class="cnm-btn cnm-btn-primary disabled:opacity-50 disabled:cursor-not-allowed">Import</button>
             </div>
         </div>
@@ -56,7 +57,7 @@ function openLeadImport() {
     _liSaved = false;
     _li('liFile').value = '';
     _li('liForm').classList.remove('hidden');
-    ['liColumns', 'liResult', 'liError'].forEach(id => _li(id).classList.add('hidden'));
+    ['liColumns', 'liResult', 'liError', 'liViewImported'].forEach(id => _li(id).classList.add('hidden'));
     _li('liSubmit').classList.remove('hidden');
     _li('liCancel').textContent = 'Cancel';
     refreshLeadImport();
@@ -157,8 +158,11 @@ async function submitLeadImport() {
         <p class="text-[15px] font-semibold text-slate-900">${data.saved} lead${data.saved === 1 ? '' : 's'} imported</p>
         ${skipped.length ? `<p class="mt-3 text-[13px] font-medium text-slate-800">Skipped rows</p>
             <ul class="mt-1 text-[13px] text-slate-700 list-disc pl-5">${skipped.map(([n, why]) => `<li>${n} ${why}</li>`).join('')}</ul>` : ''}
+        ${data.duplicate_rows.length ? `<details class="mt-2 text-[13px] text-slate-700"><summary class="cursor-pointer font-medium">Show duplicate rows</summary>
+            <ul class="mt-1 list-disc pl-5 max-h-40 overflow-y-auto">${data.duplicate_rows.map(d => `<li>${cnmEscape(d)}</li>`).join('')}${data.duplicates > data.duplicate_rows.length ? `<li>and ${data.duplicates - data.duplicate_rows.length} more</li>` : ''}</ul></details>` : ''}
         ${data.warnings.length ? `<p class="mt-3 text-[13px] font-medium text-slate-800">Please check</p>
             <ul class="mt-1 text-[13px] text-slate-700 list-disc pl-5 max-h-52 overflow-y-auto">${data.warnings.map(w => `<li>${cnmEscape(w)}</li>`).join('')}${hidden > 0 ? `<li>and ${hidden} more</li>` : ''}</ul>` : ''}`;
+    _li('liViewImported').classList.toggle('hidden', !_liSaved);
     _li('liForm').classList.add('hidden');
     _li('liResult').classList.remove('hidden');
     _li('liSubmit').classList.add('hidden');

@@ -10,6 +10,7 @@ use App\Models\User;
 use App\Support\LeadImportColumns;
 use App\Support\SafeUrl;
 use Carbon\Carbon;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use PhpOffice\PhpSpreadsheet\Shared\Date as ExcelDate;
 
@@ -29,11 +30,27 @@ class LeadImportService
     private int $warningCount = 0;
 
     /**
+     * One import at a time per account, so two uploads can not both add the same lead.
+     *
      * @param array{found: array<string, string>, rows: array<int, array<string, string>>} $sheet
      * @param list<string> $columns  the columns the user left checked
-     * @return array{saved: int, duplicates: int, no_name: int, over_limit: int, failed: int, warnings: list<string>, warning_count: int}
+     * @return array{saved: int, duplicates: int, duplicate_rows: list<string>, no_name: int, over_limit: int, failed: int, warnings: list<string>, warning_count: int}
      */
     public function import(User $user, array $sheet, array $columns): array
+    {
+        $lock = Cache::lock('lead-import:' . $user->getAccountOwner()->id, 300);
+        if (!$lock->get()) {
+            throw new LeadImportException('Another import is still running for your account. Wait for it to finish and try again.');
+        }
+
+        try {
+            return $this->run($user, $sheet, $columns);
+        } finally {
+            $lock->release();
+        }
+    }
+
+    private function run(User $user, array $sheet, array $columns): array
     {
         $this->locations = $this->warnings = [];
         $this->warningCount = 0;
@@ -47,7 +64,7 @@ class LeadImportService
             throw new LeadImportException("You have reached your daily leads limit ({$limit}). Upgrade your plan or try again tomorrow.");
         }
 
-        $result = ['saved' => 0, 'duplicates' => 0, 'no_name' => 0, 'over_limit' => 0, 'failed' => 0];
+        $result = ['saved' => 0, 'duplicates' => 0, 'duplicate_rows' => [], 'no_name' => 0, 'over_limit' => 0, 'failed' => 0];
         $seen = $this->existing($user);
         $wanted = array_flip($columns);
 
@@ -60,9 +77,12 @@ class LeadImportService
                 }
 
                 $lead = $this->attributes($row, $number);
-                $keys = $this->identity($lead['place_id'], $lead['name'], $lead['address'], $lead['phone']);
-                if (array_intersect_key($seen, array_flip($keys))) {
+                $keys = $this->identity($lead['place_id'], $lead['name'], $lead['address'], $lead['phone'], $lead['email']);
+                if ($this->isDuplicate($keys, $seen)) {
                     $result['duplicates']++;
+                    if (count($result['duplicate_rows']) < self::MAX_WARNINGS) {
+                        $result['duplicate_rows'][] = "Row {$number}: {$lead['name']}";
+                    }
                     continue;
                 }
                 if ($result['saved'] >= $slots) {
@@ -161,7 +181,7 @@ class LeadImportService
             'social_links'       => json_encode($social),
             'reviews_sample'     => json_encode([]),
             'search_query'       => $cut('search_query', 255),
-            'found_via_api'      => 'import',
+            'found_via_api'      => SavedLead::SOURCE_IMPORT,
             'contact_status'     => $status,
             'notes'              => $cut('notes', 5000),
         ];
@@ -182,24 +202,31 @@ class LeadImportService
         return $profile;
     }
 
-    /** @return array<string, true> identity keys of the leads this user already has */
+    /** @return array<string, true> identity keys of the leads the account (company and team) already has */
     private function existing(User $user): array
     {
         $seen = [];
-        $leads = SavedLead::where('user_id', $user->id)->toBase()->select('id', 'place_id', 'name', 'address', 'phone');
+        $leads = SavedLead::whereIn('user_id', $user->getQuotaUserIds())->toBase()->select('id', 'place_id', 'name', 'address', 'phone', 'email');
         foreach ($leads->lazyById(2000) as $lead) {
-            $seen += array_fill_keys($this->identity($lead->place_id, $lead->name, $lead->address, $lead->phone), true);
+            $seen += array_fill_keys($this->identity($lead->place_id, $lead->name, $lead->address, $lead->phone, $lead->email), true);
         }
 
         return $seen;
     }
 
-    /** A lead is a duplicate when its Google profile, or its name with address (or phone), matches. */
-    private function identity(?string $placeId, string $name, ?string $address, ?string $phone): array
+    /**
+     * What identifies a lead: its Google profile, phone, email, or name with address.
+     * "bare" marks a lead that has only a name; "n" is the name of every lead.
+     *
+     * @return list<string>
+     */
+    private function identity(?string $placeId, ?string $name, ?string $address, ?string $phone, ?string $email): array
     {
-        $name = mb_strtolower(trim($name));
-        $address = mb_strtolower(trim((string) $address));
-        $phone = preg_replace('/\D/', '', (string) $phone);
+        $plain = fn (?string $text) => preg_replace('/[^\p{L}\p{N}]+/u', '', mb_strtolower(mb_scrub((string) $text)));
+        $name = $plain($name);
+        $address = $plain($address);
+        $digits = ltrim(preg_replace('/\D/', '', (string) $phone), '0');
+        $email = strtolower(trim((string) $email));
 
         $keys = [];
         if ($placeId) {
@@ -208,11 +235,29 @@ class LeadImportService
         if ($address !== '') {
             $keys[] = "a:{$name}|{$address}";
         }
-        if ($phone !== '') {
-            $keys[] = "t:{$name}|{$phone}";
+        if ($email !== '') {
+            $keys[] = 'e:' . $email;
+        }
+        if (strlen($digits) >= 7) {
+            // +92 300 1234567, 0092-300-1234567 and 0300 1234567 are the same number
+            $keys[] = 't:' . substr($digits, -10);
+        }
+        if ($digits !== '') {
+            $keys[] = "nt:{$name}|" . substr($digits, -9);
         }
 
-        return $keys ?: ["n:{$name}"];
+        return [...($keys ?: ["bare:{$name}"]), "n:{$name}"];
+    }
+
+    /** @param list<string> $keys @param array<string, true> $seen */
+    private function isDuplicate(array $keys, array $seen): bool
+    {
+        $name = substr(end($keys), 2);
+        if (str_starts_with($keys[0], 'bare:')) {
+            return isset($seen["n:{$name}"]); // nothing but a name to compare
+        }
+
+        return isset($seen["bare:{$name}"]) || array_intersect_key($seen, array_flip(array_slice($keys, 0, -1))) !== [];
     }
 
     /** @return array{0: int|null, 1: int|null, 2: int|null} country, state and city ids (what the filters use) */
