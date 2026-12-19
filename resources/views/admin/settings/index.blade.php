@@ -63,6 +63,9 @@ use App\Models\EmailTemplate;
                     <button onclick="switchTab('performance')" id="tab-performance" class="tab-button px-6 py-3 text-sm font-medium border-b-2 border-transparent text-gray-500 hover:text-gray-700 hover:border-gray-300 whitespace-nowrap">
                         <i class="fas fa-tachometer-alt mr-2"></i>Performance
                     </button>
+                    <button onclick="switchTab('queues')" id="tab-queues" class="tab-button px-6 py-3 text-sm font-medium border-b-2 border-transparent text-gray-500 hover:text-gray-700 hover:border-gray-300 whitespace-nowrap" data-testid="tab-queues">
+                        <i class="fas fa-layer-group mr-2"></i>Queues <span id="queues-badge" class="hidden ml-1 px-1.5 py-0.5 rounded-full bg-red-500 text-white text-[10px] font-bold">!</span>
+                    </button>
                 </nav>
             </div>
         </div>
@@ -1170,6 +1173,8 @@ use App\Models\EmailTemplate;
                     </div>
                 </div>
             </div>
+
+            @include('admin.settings._queues')
 
         </div>
     </div>
