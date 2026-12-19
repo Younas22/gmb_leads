@@ -178,13 +178,15 @@ class QueueMonitor
      * Work one group for up to $seconds in this request (same options as the scheduler).
      * @return array{processed: int, remaining: int, seconds: float}
      */
-    public function process(string $group, int $seconds = 25): array
+    public function process(string $group, int $seconds = 90): array
     {
         [$connection, $queues, $timeout, $tries] = self::groups()[$group];
         $names = explode(',', $queues);
         $count = fn () => DB::table('jobs')->whereIn('queue', $names)->whereNull('reserved_at')->where('available_at', '<=', time())->count();
 
-        @set_time_limit($seconds + 60);
+        // max_execution_time on Hostinger is 300s. --max-time is checked between jobs and one AI job
+        // can take up to its own timeout (170s): 90 + 170 < 290.
+        @set_time_limit($seconds + 200);
         $before = $count();
         $start = microtime(true);
         Artisan::call('queue:work', [
