@@ -133,7 +133,7 @@
             if (busy) return;
             busy = true;
             const box = document.getElementById('q-result');
-            box.innerHTML = `<div class="bg-blue-50 border border-blue-200 text-blue-800 px-3 py-2 rounded-lg text-xs"><i class="fas fa-spinner fa-spin mr-1"></i>${action === 'process' ? 'Processing jobs for up to 25 seconds…' : 'Working…'}</div>`;
+            box.innerHTML = `<div class="bg-blue-50 border border-blue-200 text-blue-800 px-3 py-2 rounded-lg text-xs"><i class="fas fa-spinner fa-spin mr-1"></i>${action === 'process' ? 'Processing jobs for up to 90 seconds… keep this page open.' : 'Working…'}</div>`;
             fetch(urls[action], {
                 method: 'POST',
                 headers: {'Content-Type': 'application/json', 'Accept': 'application/json', 'X-CSRF-TOKEN': csrf},
