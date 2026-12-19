@@ -8,6 +8,10 @@ Artisan::command('inspire', function () {
     $this->comment(Inspiring::quote());
 })->purpose('Display an inspiring quote');
 
+// Heartbeat FIRST (schedule:run starts commands one after another and the queue workers
+// below run for up to ~50s): Admin -> Settings -> Queues shows when the scheduler last ran.
+Schedule::call(fn () => \App\Services\Admin\QueueMonitor::beat())->everyMinute()->name('scheduler-heartbeat');
+
 // Schedule subscription expiry check daily at midnight
 Schedule::command('subscriptions:check-expired')->daily()->at('00:00');
 

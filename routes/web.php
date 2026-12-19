@@ -599,6 +599,12 @@ Route::middleware(['web', 'auth'])->group(function () {
 
             // Cache & Database
             Route::post('/cache/clear', [App\Http\Controllers\Admin\SettingsController::class, 'clearCache'])->name('cache.clear');
+
+            // Queues: background work status (jobs, failed jobs, AI analyses, scheduler heartbeat)
+            Route::get('/queues/status', [App\Http\Controllers\Admin\QueueController::class, 'status'])->name('queues.status');
+            Route::post('/queues/process', [App\Http\Controllers\Admin\QueueController::class, 'process'])->middleware('throttle:6,1')->name('queues.process');
+            Route::post('/queues/retry-failed', [App\Http\Controllers\Admin\QueueController::class, 'retryFailed'])->middleware('throttle:6,1')->name('queues.retry');
+            Route::post('/queues/recover-stuck', [App\Http\Controllers\Admin\QueueController::class, 'recoverStuck'])->middleware('throttle:6,1')->name('queues.recover');
             Route::post('/database/optimize', [App\Http\Controllers\Admin\SettingsController::class, 'optimizeDatabase'])->name('database.optimize');
             Route::post('/performance/seed-settings', [App\Http\Controllers\Admin\SettingsController::class, 'seedPerformanceSettings'])->name('performance.seed-settings');
             Route::post('/migrations/run', [App\Http\Controllers\Admin\SettingsController::class, 'runMigrations'])->name('migrations.run');
