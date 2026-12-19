@@ -68,7 +68,6 @@ after_update() {
     mkdir -p storage/framework/cache/data storage/framework/sessions storage/framework/views storage/logs bootstrap/cache
     "$PHP" artisan migrate --force --no-interaction 2>&1 | tail -15
     "$PHP" artisan optimize:clear 2>&1 | tail -3
-    [ -e public/storage ] || "$PHP" artisan storage:link 2>&1 | tail -2
     return 0
 }
 
@@ -107,6 +106,8 @@ REMOTE="$(git rev-parse "origin/$BRANCH")"
 log "Deploying $(git log -1 --format='%h %s' "$REMOTE")"
 "$PHP" artisan down --retry=15 >/dev/null 2>&1
 git reset -q --hard "$REMOTE"
+# New code with old caches (routes/config/views) breaks pages: clear them at once
+"$PHP" artisan optimize:clear >/dev/null 2>&1
 after_update "$LOCAL"
 "$PHP" artisan up >/dev/null 2>&1
 log "Deploy done: $(git log -1 --format='%h %s')"
