@@ -49,7 +49,8 @@ class LeadsNoFolderFilterTest extends OutreachTestCase
         $bar = substr($bar, 0, strpos($bar, 'Manage Folders'));
 
         $this->assertSame(1 + 3 + 1, substr_count($bar, 'class="cnm-fchip')); // No folder + 3 folders + "more"
-        $this->assertStringContainsString('+3 more', $bar);
+        $this->assertStringContainsString('<span>+<span id="folderMoreN">3</span> more</span>', $bar);
+        $this->assertMatchesRegularExpression('/data-testid="folder-menu-total">\s*<span>6 folders<\/span>/', $bar);
         $this->assertStringContainsString('Folder 6', $bar);
         $menu = substr($bar, strpos($bar, 'data-testid="folder-dropdown"'));
         $menu = substr($menu, 0, strpos($menu, 'folderJumpEmpty'));

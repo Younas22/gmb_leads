@@ -96,18 +96,25 @@
 
     /* Filter row: wide location selects, compact rating/review selects (sized to their text) */
     @media (min-width: 1280px) {
-        .cnm-fgrid { grid-template-columns: repeat(3, minmax(0, 1.6fr)) minmax(0, 1.1fr) repeat(3, auto); }
+        .cnm-fgrid { grid-template-columns: repeat(3, minmax(0, 1.6fr)) minmax(125px, 1.1fr) repeat(3, auto); }
         .cnm-fgrid .cnm-f.is-compact .cnm-select { padding-right: 26px; }
         .cnm-fgrid .cnm-f.is-locked .cnm-select { padding-right: 104px; }
     }
 
     /* Folder dropdown: name on the left, count on the right */
-    .cnm-fdd-btn { width: 100%; height: 34px; display: flex; align-items: center; gap: 8px; padding: 0 10px; border: 1px solid #dce3ed; border-radius: 10px; background: #fff; color: #0f172a; font-size: 12.5px; font-weight: 500; transition: border-color .15s, box-shadow .15s; }
+    .cnm-fdd-btn { width: 100%; height: 36px; display: flex; align-items: center; gap: 8px; padding: 0 10px; border: 1px solid #dce3ed; border-radius: 10px; background: #fff; color: #0f172a; font-size: 12.5px; font-weight: 500; transition: border-color .15s, box-shadow .15s; }
     .cnm-fdd-btn:hover { border-color: #b6c2d2; }
     .cnm-fdd-btn:focus-visible, .cnm-fdd-btn[aria-expanded="true"] { outline: none; border-color: #f97316; box-shadow: 0 0 0 3px rgba(249, 115, 22, .15); }
     .cnm-fdd-n { margin-left: auto; flex-shrink: 0; min-width: 22px; height: 20px; padding: 0 7px; border-radius: 999px; background: #f1f5f9; color: #475569; font-size: 11px; font-weight: 600; display: inline-flex; align-items: center; justify-content: center; }
     .cnm-fdd-menu { position: absolute; left: 0; top: calc(100% + 6px); z-index: 40; width: max(100%, 260px); background: #fff; border: 1px solid #e2e8f0; border-radius: 12px; box-shadow: 0 16px 32px -12px rgba(15, 23, 42, .25); padding: 6px; }
     @media (max-width: 639px) { .cnm-fdd-menu { left: auto; right: 0; max-width: calc(100vw - 24px); } }
+    .cnm-fdd-head { display: flex; align-items: center; justify-content: space-between; padding: 4px 8px 6px; font-size: 11px; font-weight: 600; letter-spacing: .03em; text-transform: uppercase; color: #94a3b8; }
+    .cnm-fdd-sub { color: #94a3b8; font-weight: 400; flex-shrink: 0; }
+    /* Folder chips scroll sideways without a visible bar: "+N more" and the dropdown always show every folder */
+    .cnm-noscroll { scrollbar-width: none; }
+    .cnm-noscroll::-webkit-scrollbar { display: none; }
+    .cnm-fmore { color: #c2410c !important; border-color: #fdba74 !important; border-style: dashed !important; background: #fff7ed !important; font-weight: 600 !important; }
+    .cnm-fmore:hover { background: #ffedd5 !important; }
     .cnm-fdd-item { display: flex; align-items: center; gap: 8px; padding: 7px 8px; border-radius: 8px; font-size: 12.5px; color: #0f172a; }
     .cnm-fdd-item:hover, .cnm-fdd-item:focus-visible { background: #fff7ed; color: #c2410c; outline: none; }
     .cnm-fdd-item.is-active { background: #f8fafc; font-weight: 600; }
@@ -120,7 +127,7 @@
     .cnm-leads .cnm-f .select2-container--default .select2-selection--single .select2-selection__rendered { padding-left: 34px !important; }
 
     /* Folder chips */
-    .cnm-fchip { display: inline-flex; align-items: center; gap: 6px; height: 34px; padding: 0 11px; border-radius: 10px; border: 1px solid #e2e8f0; background: #fff; color: #0f172a; font-size: 12.5px; flex-shrink: 0; font-weight: 500; white-space: nowrap; transition: background-color .15s, border-color .15s; }
+    .cnm-fchip { display: inline-flex; align-items: center; gap: 6px; height: 36px; padding: 0 11px; border-radius: 10px; border: 1px solid #e2e8f0; background: #fff; color: #0f172a; font-size: 12.5px; flex-shrink: 0; font-weight: 500; white-space: nowrap; transition: background-color .15s, border-color .15s; }
     .cnm-fchip:hover { background: #f8fafc; border-color: #cbd5e1; }
     .cnm-fchip .n { color: #64748b; font-weight: 400; }
     .cnm-fchip.is-active { background: #0f172a; border-color: #0f172a; color: #fff; }
@@ -545,10 +552,15 @@
                     aria-label="Folder: {{ $folderCurrent['name'] }}" title="{{ $folderCurrent['name'] }}" onclick="cnmFolderMenu()">
                 <i class="{{ $folderCurrent['icon'] }} text-[13px]" aria-hidden="true"></i>
                 <span class="truncate min-w-0 text-left">{{ $folderCurrent['name'] }}</span>
-                <span class="cnm-fdd-n">{{ number_format($folderCurrent['count']) }}</span>
+                @if($folderCurrent['key'] === '')<span class="cnm-fdd-sub">({{ $folders->count() }})</span>@endif
+                <span class="cnm-fdd-n" title="{{ number_format($folderCurrent['count']) }} leads">{{ number_format($folderCurrent['count']) }}</span>
                 <i class="fas fa-chevron-down text-[10px] text-slate-400 flex-shrink-0" aria-hidden="true"></i>
             </button>
             <div id="folderJumpMenu" class="cnm-fdd-menu hidden" role="listbox" aria-label="Folders">
+                <div class="cnm-fdd-head" data-testid="folder-menu-total">
+                    <span>{{ $folders->count() }} {{ \Illuminate\Support\Str::plural('folder', $folders->count()) }}</span>
+                    <span>Leads</span>
+                </div>
                 @if($folders->count() > 6)
                     <div class="relative mb-1.5">
                         <i class="fas fa-search absolute left-2.5 top-1/2 -translate-y-1/2 text-[11px] text-slate-400" aria-hidden="true"></i>
@@ -564,7 +576,7 @@
                            class="cnm-fdd-item {{ $item['key'] === $folderCurrent['key'] ? 'is-active' : '' }}">
                             <i class="{{ $item['icon'] }} text-[12px] w-4 text-center flex-shrink-0" aria-hidden="true"></i>
                             <span class="truncate min-w-0">{{ $item['name'] }}</span>
-                            <span class="cnm-fdd-n">{{ number_format($item['count']) }}</span>
+                            <span class="cnm-fdd-n" title="{{ number_format($item['count']) }} leads">{{ number_format($item['count']) }}</span>
                         </a>
                         @if($loop->index === 1 && $folders->count() > 0)<div class="my-1 border-t border-slate-100" aria-hidden="true"></div>@endif
                     @endforeach
@@ -573,7 +585,8 @@
             </div>
         </div>
 
-        <div class="cnm-scroll flex items-center gap-2 overflow-x-auto min-w-0 w-full xl:w-auto xl:flex-1 order-last xl:order-none">
+        <div class="flex items-center gap-2 min-w-0 w-full xl:w-auto xl:flex-1 order-last xl:order-none">
+        <div id="folderChipRow" class="cnm-noscroll flex items-center gap-2 overflow-hidden min-w-0 flex-1">
             <a href="{{ route('user.leads', array_merge($folderBaseParams, ['folder_id' => 'none'])) }}" @if($folderId === 'none') aria-current="true" @endif
                data-testid="folder-filter-none" title="Leads that are not in any folder"
                class="cnm-fchip {{ $folderId === 'none' ? 'is-active' : '' }}">
@@ -585,18 +598,21 @@
             @foreach($chipFolders as $folder)
                 @php $isActive = (string) $folderId === (string) $folder->id; @endphp
                 <a href="{{ route('user.leads', array_merge($folderBaseParams, ['folder_id' => $folder->id])) }}" @if($isActive) aria-current="true" @endif
-                   class="cnm-fchip {{ $isActive ? 'is-active' : '' }}" title="{{ $folder->name }}">
+                   class="cnm-fchip {{ $isActive ? 'is-active' : '' }}" title="{{ $folder->name }}" data-folder-chip @if($isActive) data-keep @endif>
                     <i class="fas fa-folder {{ $folderDots[$folder->color] ?? $folderDots['blue'] }}" aria-hidden="true"></i>
                     <span class="max-w-[90px] sm:max-w-[110px] truncate">{{ $folder->name }}</span>
                     <span class="n">({{ $folder->leads_count }})</span>
                 </a>
             @endforeach
 
-            @if($moreFolders > 0)
-                <button type="button" onclick="openFolderModal([], 'manage')" class="cnm-fchip !border-dashed !text-slate-600" data-testid="folders-more">
-                    +{{ $moreFolders }} more
-                </button>
-            @endif
+        </div>
+            {{-- Always on screen; chips that do not fit are hidden and added to this count (cnmFitFolderChips) --}}
+            <button type="button" id="folderMore" data-base="{{ $moreFolders }}" onclick="event.stopPropagation(); cnmFolderMenu(true)"
+                    class="cnm-fchip cnm-fmore" data-testid="folders-more" title="Show all {{ $folders->count() }} folders"
+                    @if($moreFolders === 0) style="display:none" @endif>
+                <span>+<span id="folderMoreN">{{ $moreFolders }}</span> more</span>
+                <i class="fas fa-chevron-down text-[9px]" aria-hidden="true"></i>
+            </button>
         </div>
     @else
         <span class="text-[12.5px] text-slate-500 flex-1">No folders yet. Create one to group your leads.</span>
@@ -2930,6 +2946,40 @@ function showToast(message, type) {
 
 // Close modal on Escape
 document.addEventListener('keydown', e => { if (e.key === 'Escape') closeFolderModal(); });
+
+// Folder chips: hide the ones that do not fit (never the open folder) and count them in "+N more"
+function cnmFitFolderChips() {
+    const row = document.getElementById('folderChipRow'), more = document.getElementById('folderMore');
+    if (!row || !more) return;
+    const chips = [...row.querySelectorAll('[data-folder-chip]')];
+    chips.forEach(c => c.style.display = '');
+    let hidden = 0;
+    const base = +more.dataset.base;
+    const fits = () => row.scrollWidth <= row.clientWidth + 1;
+    more.style.display = base > 0 ? '' : 'none';
+    for (let i = chips.length - 1; i >= 0 && !fits(); i--) {
+        if (chips[i].hasAttribute('data-keep')) continue;
+        chips[i].style.display = 'none';
+        hidden++;
+        more.style.display = '';
+    }
+    document.getElementById('folderMoreN').textContent = base + hidden;
+}
+// Re-fit whenever the bar changes size (window resize, sidebar toggle, late CSS or fonts)
+document.addEventListener('DOMContentLoaded', () => {
+    const bar = document.querySelector('[data-testid="folders-bar"]');
+    cnmFitFolderChips();
+    if (bar && window.ResizeObserver) {
+        let w = 0;
+        new ResizeObserver(([e]) => {
+            if (Math.round(e.contentRect.width) === w) return;
+            w = Math.round(e.contentRect.width);
+            requestAnimationFrame(cnmFitFolderChips);
+        }).observe(bar);
+    }
+});
+window.addEventListener('load', cnmFitFolderChips);
+document.fonts?.ready.then(cnmFitFolderChips);
 
 // Folders dropdown in the folders bar
 function cnmFolderMenu(open) {
