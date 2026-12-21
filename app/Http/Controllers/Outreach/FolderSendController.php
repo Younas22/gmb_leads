@@ -70,7 +70,12 @@ class FolderSendController extends Controller
             'subject' => ['nullable', 'required_if:message,' . FolderSendService::MESSAGE_CUSTOM, 'string', 'max:200'],
             'body' => ['nullable', 'required_if:message,' . FolderSendService::MESSAGE_CUSTOM, 'string', 'max:10000'],
             'confirm' => ['accepted'],
+            'start_mode' => ['nullable', Rule::in(['now', 'schedule'])],
+            'start_at' => ['nullable', 'required_if:start_mode,schedule', 'date_format:Y-m-d\TH:i'],
+            'timezone' => ['nullable', 'timezone:all'],
         ], [
+            'start_at.required_if' => 'Pick the date and time to start sending.',
+            'start_at.date_format' => 'Pick a valid start date and time.',
             'subject.required_if' => 'Write a subject for your message.',
             'body.required_if' => 'Write the message you want to send to everyone.',
             'confirm.accepted' => 'Confirm that you reviewed these emails and want them approved and sent.',
@@ -79,20 +84,33 @@ class FolderSendController extends Controller
         $message = $data['message'] ?? FolderSendService::MESSAGE_AI;
         $custom = $message === FolderSendService::MESSAGE_CUSTOM ? ['subject' => trim($data['subject']), 'body' => trim($data['body'])] : null;
         $folder = $this->service->folder($user, (int) $data['folder_id']);
+        // "Schedule": the time is in the user's own timezone (sent by the browser)
+        $startAt = null;
+        if (($data['start_mode'] ?? 'now') === 'schedule') {
+            $startAt = \Illuminate\Support\Carbon::createFromFormat('Y-m-d\TH:i', $data['start_at'], $data['timezone'] ?? config('app.timezone'))->utc();
+        }
         $back = redirect()->route('user.folder-sends.create', ['folder_id' => $folder->id, 'provider' => $data['provider'], 'sender_id' => $data['sender_id'] ?? null, 'message' => $message]);
 
         if ($problems = $this->service->providerProblems($user, $data['provider'], $data['sender_id'] ?? null)) {
             return $back->withErrors(['provider' => implode(' ', $problems)])->withInput();
+        }
+        if ($startAt && $startAt->lt(now()->addMinutes(2))) {
+            return $back->withErrors(['start_at' => 'The start time is in the past. Pick a later time or choose "Start now".'])->withInput();
+        }
+        if ($startAt && $startAt->gt(now()->addDays(60))) {
+            return $back->withErrors(['start_at' => 'You can schedule up to 60 days ahead.'])->withInput();
         }
         $ready = count(array_filter($this->service->plan($user, $folder, $data['provider'], $message), fn ($r) => $r['ready']));
         if ($ready !== (int) $data['expected_ready']) {
             return $back->withErrors(['folder_id' => "The folder changed since you reviewed it ({$data['expected_ready']} → {$ready} ready). Please review again."])->withInput();
         }
 
-        $send = $this->service->start($user, $folder, $data['provider'], isset($data['sender_id']) ? (int) $data['sender_id'] : null, (int) $data['interval'], $custom);
+        $send = $this->service->start($user, $folder, $data['provider'], isset($data['sender_id']) ? (int) $data['sender_id'] : null, (int) $data['interval'], $custom, $startAt);
+
+        $when = $startAt ? ' starting ' . $startAt->copy()->setTimezone($data['timezone'] ?? config('app.timezone'))->format('M j, Y g:i A') : '';
 
         return redirect()->route('user.folder-sends.show', $send->id)
-            ->with('success', "{$ready} email(s) approved and scheduled: one every {$data['interval']} minute(s) through " . LeadFolderSend::PROVIDERS[$data['provider']] . '.');
+            ->with('success', "{$ready} email(s) approved and scheduled{$when}: one every {$data['interval']} minute(s) through " . LeadFolderSend::PROVIDERS[$data['provider']] . '.');
     }
 
     public function show(Request $request, int $send)

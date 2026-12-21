@@ -27,10 +27,7 @@
     <form method="GET" action="{{ route('user.folder-sends.create') }}" class="bg-white border border-gray-200 rounded-2xl p-5 grid grid-cols-1 md:grid-cols-4 gap-3 text-sm" id="choose">
         <div>
             <label class="block text-xs font-medium text-gray-600 mb-1" for="folder_id">Lead folder</label>
-            <select id="folder_id" name="folder_id" class="w-full px-3 py-2 border border-gray-300 rounded-lg bg-white" onchange="this.form.submit()">
-                <option value="">Choose a folder…</option>
-                @foreach($folders as $f)<option value="{{ $f->id }}" @selected($folder?->id === $f->id)>{{ $f->name }} ({{ $f->leads_count }} leads · {{ $f->ready_count }} AI emails)</option>@endforeach
-            </select>
+            <x-folder-picker :folders="$folders" :selected="$folder?->id" id="folder_id" autosubmit />
         </div>
         <div>
             <label class="block text-xs font-medium text-gray-600 mb-1" for="message">Message</label>
@@ -140,6 +137,25 @@
                     </select>
                     <span class="text-xs text-gray-500">≈ {{ count($ready) }} emails take {{ max(0, count($ready) - 1) * 3 }} min at 3 minutes. Spacing emails out protects deliverability.</span>
                 </div>
+                {{-- When to start: now, or a date and time in the user's own timezone --}}
+                @php $startMode = old('start_mode', 'now'); @endphp
+                <fieldset class="rounded-xl border border-gray-200 p-3 space-y-2" data-testid="start-schedule">
+                    <legend class="px-1 text-xs font-medium text-gray-600">When to start</legend>
+                    <div class="flex flex-wrap gap-2">
+                        <label class="inline-flex items-center gap-2 px-3 py-2 rounded-lg border cursor-pointer has-[:checked]:border-orange-400 has-[:checked]:bg-orange-50 border-gray-200">
+                            <input type="radio" name="start_mode" value="now" @checked($startMode !== 'schedule') onchange="cnmStartMode()"> <i class="fas fa-bolt text-orange-500 text-xs" aria-hidden="true"></i> Start now
+                        </label>
+                        <label class="inline-flex items-center gap-2 px-3 py-2 rounded-lg border cursor-pointer has-[:checked]:border-orange-400 has-[:checked]:bg-orange-50 border-gray-200">
+                            <input type="radio" name="start_mode" value="schedule" @checked($startMode === 'schedule') onchange="cnmStartMode()"> <i class="far fa-calendar text-orange-500 text-xs" aria-hidden="true"></i> Schedule for later
+                        </label>
+                    </div>
+                    <div id="startAtWrap" class="{{ $startMode === 'schedule' ? '' : 'hidden' }} flex flex-col sm:flex-row sm:items-center gap-2">
+                        <label for="start_at" class="text-gray-700">Start sending on</label>
+                        <input id="start_at" type="datetime-local" name="start_at" value="{{ old('start_at') }}" class="px-3 py-2 border border-gray-300 rounded-lg" @if($startMode === 'schedule') required @endif>
+                        <span class="text-xs text-gray-500">Your time (<span data-tz-label>local</span>). The first email goes at this time, then one per pause.</span>
+                    </div>
+                    <input type="hidden" name="timezone" value="{{ old('timezone') }}" data-tz-input>
+                </fieldset>
                 <label class="flex items-start gap-2 text-gray-800">
                     <input type="checkbox" name="confirm" value="1" required class="mt-0.5">
                     @if($isCustom)
@@ -148,10 +164,36 @@
                         <span>I reviewed these {{ count($ready) }} AI emails{{ $toApprove ? ' (' . $toApprove . ' will be approved now)' : '' }}, the facts in them are accurate, and I want each one sent to its lead through {{ $providers[$provider] ?? $provider }}.</span>
                     @endif
                 </label>
-                <button type="submit" class="w-full sm:w-auto px-5 py-2.5 rounded-lg bg-orange-500 hover:bg-orange-600 text-white font-semibold"><i class="fas fa-paper-plane mr-1"></i> {{ $isCustom ? 'Start sending' : 'Approve & start sending' }} {{ count($ready) }} email(s)</button>
+                <button type="submit" class="w-full sm:w-auto px-5 py-2.5 rounded-lg bg-orange-500 hover:bg-orange-600 text-white font-semibold"><i class="fas fa-paper-plane mr-1"></i> <span data-start-label data-now="{{ $isCustom ? 'Start sending' : 'Approve & start sending' }}" data-later="{{ $isCustom ? 'Schedule' : 'Approve & schedule' }}">{{ $isCustom ? 'Start sending' : 'Approve & start sending' }}</span> {{ count($ready) }} email(s)</button>
                 <p class="text-xs text-gray-500">You can stop at any time; emails that have not been sent yet are then cancelled.</p>
             </form>
         @endif
     @endif
 </div>
+
+@push('scripts')
+<script>
+function cnmStartMode() {
+    const later = document.querySelector('input[name=start_mode][value=schedule]')?.checked;
+    const wrap = document.getElementById('startAtWrap'), input = document.getElementById('start_at');
+    if (!wrap) return;
+    wrap.classList.toggle('hidden', !later);
+    input.required = !!later;
+    if (later && !input.value) {
+        const d = new Date(Date.now() + 60 * 60 * 1000); d.setMinutes(0, 0, 0);
+        input.value = new Date(d - d.getTimezoneOffset() * 60000).toISOString().slice(0, 16);
+    }
+    const now = new Date(Date.now() + 5 * 60000);
+    input.min = new Date(now - now.getTimezoneOffset() * 60000).toISOString().slice(0, 16);
+    const label = document.querySelector('[data-start-label]');
+    if (label) label.textContent = later ? label.dataset.later : label.dataset.now;
+}
+document.addEventListener('DOMContentLoaded', () => {
+    const tz = Intl.DateTimeFormat().resolvedOptions().timeZone || '';
+    document.querySelectorAll('[data-tz-input]').forEach(i => i.value = tz);
+    document.querySelectorAll('[data-tz-label]').forEach(s => s.textContent = tz || 'local');
+    cnmStartMode();
+});
+</script>
+@endpush
 @endsection

@@ -149,13 +149,17 @@ class FolderSendService
         return $contact ? $contact->isSendable() : (bool) $integration?->allowsLeadOutreach();
     }
 
-    /** Approve the ready drafts (the user confirmed them) and schedule one email per interval. */
-    public function start(User $user, LeadFolder $folder, string $provider, ?int $senderId, int $intervalMinutes, ?array $custom = null): LeadFolderSend
+    /**
+     * Approve the ready drafts (the user confirmed them) and schedule one email per interval,
+     * starting now or at $startAt (a time the user picked).
+     */
+    public function start(User $user, LeadFolder $folder, string $provider, ?int $senderId, int $intervalMinutes, ?array $custom = null, ?\DateTimeInterface $startAt = null): LeadFolderSend
     {
         $owner = $user->getAccountOwner();
         $rows = $this->plan($user, $folder, $provider, $custom ? self::MESSAGE_CUSTOM : self::MESSAGE_AI, $senderId);
+        $first = $startAt ? \Illuminate\Support\Carbon::instance($startAt) : now();
 
-        return DB::transaction(function () use ($user, $owner, $folder, $provider, $senderId, $intervalMinutes, $rows, $custom) {
+        return DB::transaction(function () use ($user, $owner, $folder, $provider, $senderId, $intervalMinutes, $rows, $custom, $first, $startAt) {
             $send = LeadFolderSend::create([
                 'owner_user_id' => $owner->id, 'user_id' => $user->id, 'folder_id' => $folder->id, 'folder_name' => mb_substr($folder->name, 0, 150),
                 'provider' => $provider, 'resend_sender_id' => $provider === 'resend' ? $senderId : null,
@@ -177,7 +181,7 @@ class FolderSendService
                     'lead_name' => mb_substr((string) $row['lead']->name, 0, 255), 'recipient' => $row['recipient'] ?: null,
                     'status' => $row['ready'] ? LeadFolderSendItem::PENDING : LeadFolderSendItem::SKIPPED,
                     'reason' => $row['reason'],
-                    'due_at' => $row['ready'] ? now()->addMinutes($intervalMinutes * $slot++) : null,
+                    'due_at' => $row['ready'] ? $first->copy()->addMinutes($intervalMinutes * $slot++) : null,
                 ]);
             }
             if ($slot === 0) {
@@ -185,6 +189,7 @@ class FolderSendService
             }
             EmailAuditLog::record($owner->id, $user->id, 'folder_send_started', null, [
                 'send_id' => $send->id, 'folder_id' => $folder->id, 'provider' => $provider, 'ready' => $slot, 'interval_minutes' => $intervalMinutes,
+                'starts_at' => $startAt ? $first->toIso8601String() : null,
                 'message' => $custom ? self::MESSAGE_CUSTOM : self::MESSAGE_AI,
             ]);
 

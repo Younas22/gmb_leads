@@ -13,6 +13,12 @@
                 Each lead's own AI email through <strong>{{ \App\Models\LeadFolderSend::PROVIDERS[$send->provider] ?? $send->provider }}</strong>, one every {{ intdiv($send->interval_seconds, 60) }} minute(s).
                 Status: <strong>{{ ucfirst($send->status) }}</strong>{{ $send->finished_at ? ' · ' . $send->finished_at->format('M j, H:i') : '' }}
             </p>
+            @if($startsAt = $send->scheduledStart())
+                <p class="mt-2 inline-flex items-center gap-2 px-3 py-1.5 rounded-lg bg-indigo-50 border border-indigo-200 text-indigo-800 text-sm" data-testid="scheduled-start">
+                    <i class="far fa-calendar-check" aria-hidden="true"></i>
+                    Scheduled: the first email goes on <strong><time datetime="{{ $startsAt->toIso8601String() }}" data-local>{{ $startsAt->format('M j, Y H:i') }} UTC</time></strong>
+                </p>
+            @endif
         </div>
         @if($send->status === 'running')
             <form method="POST" action="{{ route('user.folder-sends.cancel', $send->id) }}" onsubmit="return confirm('Stop this folder send? Emails not sent yet will be cancelled.');">@csrf
@@ -43,7 +49,7 @@
                                 @if($i->reason)<div class="text-xs text-gray-500 mt-1 max-w-xs">{{ $i->reason }}</div>@endif
                                 @if($i->email)<div class="text-xs text-gray-500 mt-1">Email: {{ $i->email->status === 'sent' ? 'accepted' : $i->email->status }}{{ $i->email->delivery_status ? ' · ' . $i->email->delivery_status : '' }}</div>@endif
                             </td>
-                            <td class="px-4 py-3 align-top whitespace-nowrap text-xs text-gray-500">{{ ($i->processed_at ?? $i->due_at)?->format('M j, H:i') ?? '—' }}</td>
+                            <td class="px-4 py-3 align-top whitespace-nowrap text-xs text-gray-500">@if($t = $i->processed_at ?? $i->due_at)<time datetime="{{ $t->toIso8601String() }}" data-local data-short>{{ $t->format('M j, H:i') }}</time>@else — @endif</td>
                             <td class="px-4 py-3 align-top text-right">
                                 @if($i->outbound_email_id && \App\Services\PlanFeatures::enabled(auth()->user(), 'email_analytics_enabled'))
                                     <a href="{{ route('user.email-analytics.email', $i->outbound_email_id) }}" class="text-xs px-3 py-1.5 rounded-lg border border-gray-300 text-gray-700 hover:bg-gray-50">Details</a>
@@ -58,4 +64,17 @@
     </section>
     <p class="text-xs text-gray-500">Emails are handed to the sending queue one at a time and usually leave within 1–2 minutes of their turn. Delivery details appear in Email Sending and Email Analytics.</p>
 </div>
+
+@push('scripts')
+<script>
+// Show times in the viewer's own timezone
+document.querySelectorAll('time[data-local]').forEach(t => {
+    const d = new Date(t.getAttribute('datetime'));
+    if (isNaN(d)) return;
+    t.textContent = d.toLocaleString(undefined, t.hasAttribute('data-short')
+        ? { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }
+        : { month: 'short', day: 'numeric', year: 'numeric', hour: 'numeric', minute: '2-digit' });
+});
+</script>
+@endpush
 @endsection

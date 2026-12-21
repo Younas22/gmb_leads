@@ -61,7 +61,7 @@
             @foreach($folderSends as $fs)
                 <li class="px-4 py-2.5 flex flex-wrap items-center justify-between gap-2">
                     <span class="text-gray-900 font-medium">{{ $fs->folder_name }} <span class="text-[11.5px] font-normal text-slate-500">· {{ \App\Models\LeadFolderSend::PROVIDERS[$fs->provider] ?? $fs->provider }} · {{ $fs->created_at->format('M j, H:i') }}</span></span>
-                    <span class="flex items-center gap-2"><span class="ui-badge">{{ ucfirst($fs->status) }}</span>
+                    <span class="flex items-center gap-2">@if($fsStart = $fs->scheduledStart())<span class="ui-badge" title="First email {{ $fsStart->format('M j, Y H:i') }} UTC">Scheduled · {{ $fsStart->format('M j, H:i') }} UTC</span>@else<span class="ui-badge">{{ ucfirst($fs->status) }}</span>@endif
                     <a href="{{ route('user.folder-sends.show', $fs->id) }}" class="ui-btn-light ui-sm">Open</a></span>
                 </li>
             @endforeach

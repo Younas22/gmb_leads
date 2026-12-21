@@ -16,10 +16,7 @@
                 <p class="text-sm text-gray-500 mt-3">No folders yet. In <a class="text-orange-600 hover:underline" href="{{ route('user.ai-outreach.index') }}">AI Outreach</a>, select analysed leads and use "Add to folder".</p>
             @else
                 <form method="GET" action="{{ route('user.folder-sends.create') }}" class="mt-3 flex flex-col sm:flex-row gap-2">
-                    <select name="folder_id" required class="flex-1 px-3 py-2 border border-gray-300 rounded-lg text-sm bg-white" aria-label="Lead folder">
-                        <option value="">Choose a folder…</option>
-                        @foreach($leadFolders as $lf)<option value="{{ $lf->id }}">{{ $lf->name }} ({{ $lf->leads_count }} leads · {{ $lf->ready_count }} AI emails ready)</option>@endforeach
-                    </select>
+                    <x-folder-picker :folders="$leadFolders" id="campaignFolder" required class="flex-1" data-testid="campaign-folder-picker" />
                     <select name="message" class="px-3 py-2 border border-gray-300 rounded-lg text-sm bg-white" aria-label="Message" data-testid="folder-message-mode">
                         @foreach(\App\Services\Outreach\FolderSendService::MESSAGES as $mk => $ml)<option value="{{ $mk }}">{{ $ml }}</option>@endforeach
                     </select>

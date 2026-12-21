@@ -61,7 +61,7 @@ class FolderSendTest extends ResendTestCase
 
         $this->actingAs($user)->get('/user/ai-outreach?folder=' . $folder->id)->assertOk()
             ->assertSee('Alpha Travel')->assertDontSee('Beta Tours')->assertSee('Add to folder');
-        $this->actingAs($user)->get('/user/campaigns/create')->assertOk()->assertSee('Dubai travel (1 leads · 1 AI emails ready)');
+        $this->actingAs($user)->get('/user/campaigns/create')->assertOk()->assertSee('data-testid="campaign-folder-picker"', false)->assertSee('Dubai travel')->assertSee('1 AI email ready');
     }
 
     public function test_review_shows_each_leads_own_email_and_why_others_are_skipped(): void
@@ -76,7 +76,7 @@ class FolderSendTest extends ResendTestCase
         $this->actingAs($user)->get('/user/campaigns/folder-send?folder_id=' . $f->id . '&provider=gmail')->assertOk()
             ->assertSee('1 ready')->assertSee('2 skipped')->assertSee('Idea for Alpha Travel')
             ->assertSee('Skip: No email address')->assertSee('Skip: You discarded this email')
-            ->assertSee('Approve & start sending 1 email(s)', false);
+            ->assertSee('Approve &amp; start sending</span> 1 email(s)', false);
     }
 
     public function test_start_approves_drafts_and_sends_one_email_per_interval_through_gmail(): void
@@ -106,6 +106,42 @@ class FolderSendTest extends ResendTestCase
         $this->assertSame(2, $send->items()->where('status', LeadFolderSendItem::QUEUED)->count());
 
         $this->actingAs($user)->get('/user/campaigns/folder-sends/' . $send->id)->assertOk()->assertSee('Sent to queue');
+    }
+
+    public function test_a_scheduled_send_waits_until_its_start_time_in_the_users_timezone(): void
+    {
+        $this->travelTo(\Illuminate\Support\Carbon::parse('2026-12-21 10:00:00', 'UTC'));
+        $user = $this->resendUser();
+        $this->connect($user);
+        $this->gmailAccepts('18c0ffee', '18c0ffee');
+        $a = $this->analysed($user, 'Alpha Travel', 'a@alpha.example');
+        $b = $this->analysed($user, 'Beta Tours', 'b@beta.example');
+        $f = $this->folderWith($user, [$a, $b]);
+
+        $this->actingAs($user)->get('/user/campaigns/folder-send?folder_id=' . $f->id . '&provider=gmail')->assertOk()
+            ->assertSee('data-testid="start-schedule"', false)->assertSee('Schedule for later');
+
+        // Past or missing time is refused, nothing is created
+        $this->start($user, $f, ['start_mode' => 'schedule'])->assertSessionHasErrors('start_at');
+        $this->start($user, $f, ['start_mode' => 'schedule', 'start_at' => '2026-12-21T14:00', 'timezone' => 'Asia/Karachi'])->assertSessionHasErrors('start_at'); // 09:00 UTC
+        $this->assertSame(0, LeadFolderSend::count());
+
+        // 18:00 in Karachi = 13:00 UTC
+        $this->start($user, $f, ['start_mode' => 'schedule', 'start_at' => '2026-12-21T18:00', 'timezone' => 'Asia/Karachi'])->assertSessionHas('success');
+        $send = LeadFolderSend::sole();
+        $this->assertSame(['2026-12-21 13:00:00', '2026-12-21 13:03:00'], $send->items()->orderBy('due_at')->pluck('due_at')->map(fn ($d) => (string) $d)->all());
+        $this->assertSame('2026-12-21 13:00:00', (string) $send->scheduledStart());
+
+        $this->actingAs($user)->get('/user/campaigns/folder-sends/' . $send->id)->assertOk()->assertSee('data-testid="scheduled-start"', false);
+        $this->actingAs($user)->get('/user/campaigns')->assertOk()->assertSee('Scheduled · Dec 21, 13:00 UTC');
+
+        $this->artisan('outreach:folder-sends')->assertSuccessful();
+        $this->assertSame(0, OutboundEmail::count(), 'Nothing goes before the start time');
+
+        $this->travelTo(\Illuminate\Support\Carbon::parse('2026-12-21 13:00:30', 'UTC'));
+        $this->artisan('outreach:folder-sends')->assertSuccessful();
+        $this->assertSame(['a@alpha.example'], OutboundEmail::pluck('to_email')->all());
+        $this->assertNull($send->fresh()->scheduledStart());
     }
 
     public function test_nothing_starts_when_the_folder_changed_or_gmail_is_not_connected(): void
