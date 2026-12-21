@@ -51,8 +51,10 @@ class LeadsNoFolderFilterTest extends OutreachTestCase
         $this->assertSame(1 + 3 + 1, substr_count($bar, 'class="cnm-fchip')); // No folder + 3 folders + "more"
         $this->assertStringContainsString('+3 more', $bar);
         $this->assertStringContainsString('Folder 6', $bar);
+        $menu = substr($bar, strpos($bar, 'data-testid="folder-dropdown"'));
+        $menu = substr($menu, 0, strpos($menu, 'folderJumpEmpty'));
         foreach ($folders as $f) {
-            $this->assertStringContainsString('value="' . $f->id . '"', $bar); // every folder is in the dropdown
+            $this->assertStringContainsString('folder_id=' . $f->id . '"', $menu); // every folder is in the dropdown
         }
 
         // An open folder outside the top 3 still gets a chip

@@ -80,9 +80,38 @@
     .cnm-stat-i { width: 32px; height: 32px; border-radius: 50%; display: flex; align-items: center; justify-content: center; flex-shrink: 0; font-size: 12px; }
 
     /* Type / folder pills */
-    .cnm-pill { display: inline-flex; align-items: center; gap: 7px; height: 32px; padding: 0 13px; border-radius: 999px; border: 1px solid; font-size: 12.5px; font-weight: 600; white-space: nowrap; transition: background-color .15s, border-color .15s; }
+    .cnm-pill { display: inline-flex; align-items: center; gap: 5px; height: 28px; padding: 0 10px; border-radius: 999px; border: 1px solid; font-size: 12px; font-weight: 600; white-space: nowrap; flex-shrink: 0; transition: background-color .15s, border-color .15s; }
+    .cnm-pill i { font-size: 10px !important; }
     .cnm-pill:focus-visible { outline: 2px solid #f97316; outline-offset: 2px; }
-    .cnm-pill .n { font-size: 11px; font-weight: 500; opacity: .75; }
+    .cnm-pill .n { font-size: 10.5px; font-weight: 500; opacity: .75; }
+
+    /* Rows that scroll sideways on small screens: thin rounded scrollbar instead of the browser's default */
+    .cnm-scroll { scrollbar-width: thin; scrollbar-color: #e2e8f0 transparent; padding-bottom: 4px; }
+    .cnm-scroll::-webkit-scrollbar { height: 5px; }
+    .cnm-scroll::-webkit-scrollbar-track { background: transparent; }
+    .cnm-scroll::-webkit-scrollbar-thumb { background: #e2e8f0; border-radius: 999px; }
+    .cnm-scroll:hover::-webkit-scrollbar-thumb { background: #cbd5e1; }
+    /* Type pills wrap onto a second line on large screens, so there is nothing to scroll */
+    @media (min-width: 1024px) { .cnm-pills { flex-wrap: wrap; overflow: visible; padding-bottom: 0; } }
+
+    /* Filter row: wide location selects, compact rating/review selects (sized to their text) */
+    @media (min-width: 1280px) {
+        .cnm-fgrid { grid-template-columns: repeat(3, minmax(0, 1.6fr)) minmax(0, 1.1fr) repeat(3, auto); }
+        .cnm-fgrid .cnm-f.is-compact .cnm-select { padding-right: 26px; }
+        .cnm-fgrid .cnm-f.is-locked .cnm-select { padding-right: 104px; }
+    }
+
+    /* Folder dropdown: name on the left, count on the right */
+    .cnm-fdd-btn { width: 100%; height: 34px; display: flex; align-items: center; gap: 8px; padding: 0 10px; border: 1px solid #dce3ed; border-radius: 10px; background: #fff; color: #0f172a; font-size: 12.5px; font-weight: 500; transition: border-color .15s, box-shadow .15s; }
+    .cnm-fdd-btn:hover { border-color: #b6c2d2; }
+    .cnm-fdd-btn:focus-visible, .cnm-fdd-btn[aria-expanded="true"] { outline: none; border-color: #f97316; box-shadow: 0 0 0 3px rgba(249, 115, 22, .15); }
+    .cnm-fdd-n { margin-left: auto; flex-shrink: 0; min-width: 22px; height: 20px; padding: 0 7px; border-radius: 999px; background: #f1f5f9; color: #475569; font-size: 11px; font-weight: 600; display: inline-flex; align-items: center; justify-content: center; }
+    .cnm-fdd-menu { position: absolute; left: 0; top: calc(100% + 6px); z-index: 40; width: max(100%, 260px); background: #fff; border: 1px solid #e2e8f0; border-radius: 12px; box-shadow: 0 16px 32px -12px rgba(15, 23, 42, .25); padding: 6px; }
+    @media (max-width: 639px) { .cnm-fdd-menu { left: auto; right: 0; max-width: calc(100vw - 24px); } }
+    .cnm-fdd-item { display: flex; align-items: center; gap: 8px; padding: 7px 8px; border-radius: 8px; font-size: 12.5px; color: #0f172a; }
+    .cnm-fdd-item:hover, .cnm-fdd-item:focus-visible { background: #fff7ed; color: #c2410c; outline: none; }
+    .cnm-fdd-item.is-active { background: #f8fafc; font-weight: 600; }
+    .cnm-fdd-item.is-active .cnm-fdd-n { background: #0f172a; color: #fff; }
 
     /* Filter selects with a leading icon */
     .cnm-f { position: relative; }
@@ -307,7 +336,7 @@
                 <x-user-filter :selectedUserId="$selectedUserId ?? null" />
             @endif
 
-            <div class="grid grid-cols-2 sm:grid-cols-4 xl:grid-cols-7 gap-2.5">
+            <div class="cnm-fgrid grid grid-cols-2 sm:grid-cols-4 gap-2.5">
                 <!-- Country -->
                 <div class="min-w-0 cnm-f">
                     <i class="fas fa-location-dot cnm-f-i" aria-hidden="true"></i>
@@ -356,7 +385,7 @@
                 </div>
 
                 @if(auth()->user()->hasFeature('advanced_review_filters'))
-                    <div class="min-w-0 cnm-f">
+                    <div class="min-w-0 cnm-f is-compact">
                         <i class="far fa-star cnm-f-i" aria-hidden="true"></i>
                         <label for="ratingFilter" class="cnm-label sr-only">Rating</label>
                         <select name="rating" id="ratingFilter" class="cnm-select">
@@ -368,7 +397,7 @@
                         </select>
                     </div>
 
-                    <div class="min-w-0 cnm-f">
+                    <div class="min-w-0 cnm-f is-compact">
                         <i class="far fa-comment cnm-f-i" aria-hidden="true"></i>
                         <label for="lastReviewFilter" class="cnm-label sr-only">Review</label>
                         <select name="last_review" id="lastReviewFilter" class="cnm-select">
@@ -381,7 +410,7 @@
                         </select>
                     </div>
 
-                    <div class="min-w-0 cnm-f">
+                    <div class="min-w-0 cnm-f is-compact">
                         <i class="fas fa-hashtag cnm-f-i" aria-hidden="true"></i>
                         <label for="reviewsCountFilter" class="cnm-label sr-only">Reviews #</label>
                         <select name="reviews_count" id="reviewsCountFilter" class="cnm-select">
@@ -397,7 +426,7 @@
                 @else
                     @foreach([['Rating', 'Upgrade to unlock rating filters', 'far fa-star'], ['Review', 'Upgrade to unlock review filters', 'far fa-comment'], ['Reviews #', 'Upgrade to unlock review count filters', 'fas fa-hashtag']] as [$lockedLabel, $lockedTitle, $lockedIcon])
                         <!-- {{ $lockedLabel }} Filter - Locked -->
-                        <div class="min-w-0 cnm-f">
+                        <div class="min-w-0 cnm-f is-locked">
                             <i class="{{ $lockedIcon }} cnm-f-i" aria-hidden="true"></i>
                             <span class="cnm-label sr-only">{{ $lockedLabel }}</span>
                             <div class="relative">
@@ -439,9 +468,9 @@
     $chip = 'cnm-pill';
 @endphp
 <div class="mx-3 sm:mx-4 border-t border-slate-100"></div>
-<div class="flex items-center gap-3 px-3 sm:px-4 py-3">
+<div class="flex items-center gap-3 px-3 sm:px-4 py-2.5">
     <span class="text-[13px] font-semibold text-slate-800 flex-shrink-0">Filter by Type:</span>
-    <div class="flex items-center gap-2 overflow-x-auto pb-0.5 min-w-0">
+    <div class="cnm-pills cnm-scroll flex items-center gap-1.5 overflow-x-auto min-w-0">
         @foreach($catPills as $catKey => $pill)
             @php
                 $isActive = ($leadCategory ?? '') === $catKey && !($catKey === '' && $importedOnly);
@@ -466,7 +495,7 @@
             @endif
         @endforeach
         @if($importedCount > 0 || $importedOnly)
-            <span class="w-px h-6 bg-slate-200 flex-shrink-0" aria-hidden="true"></span>
+            <span class="w-px h-5 bg-slate-200 flex-shrink-0" aria-hidden="true"></span>
             <a href="{{ route('user.leads', $importedOnly ? request()->except(['source', 'page']) : array_merge(request()->except('page'), ['source' => 'import'])) }}"
                @if($importedOnly) aria-current="true" @endif data-testid="imported-filter" title="Leads you added with Import"
                class="{{ $chip }} {{ $importedOnly ? 'bg-slate-900 border-slate-900 text-white' : 'bg-sky-50/60 border-sky-200 text-sky-700 hover:bg-sky-50' }}">
@@ -500,16 +529,51 @@
     </span>
 
     @if($folders->count() > 0)
-        <label for="folderJump" class="sr-only">Folder</label>
-        <select id="folderJump" class="cnm-select sm:!w-48 flex-1 sm:flex-none min-w-0" onchange="if (this.selectedOptions[0].dataset.url) window.location = this.selectedOptions[0].dataset.url">
-            <option value="" data-url="{{ route('user.leads', $folderBaseParams) }}" {{ !$folderId ? 'selected' : '' }}>All Folders</option>
-            <option value="none" data-url="{{ route('user.leads', array_merge($folderBaseParams, ['folder_id' => 'none'])) }}" {{ $folderId === 'none' ? 'selected' : '' }}>No folder ({{ $noFolderCount }})</option>
-            @foreach($folders as $folder)
-                <option value="{{ $folder->id }}" title="{{ $folder->name }}" data-url="{{ route('user.leads', array_merge($folderBaseParams, ['folder_id' => $folder->id])) }}" {{ (string) $folderId === (string) $folder->id ? 'selected' : '' }}>{{ \Illuminate\Support\Str::limit($folder->name, 28) }} ({{ $folder->leads_count }})</option>
-            @endforeach
-        </select>
+        @php
+            $folderMenu = collect([
+                ['key' => '', 'name' => 'All Folders', 'count' => $stats['total'], 'icon' => 'fas fa-layer-group text-slate-400', 'params' => $folderBaseParams],
+                ['key' => 'none', 'name' => 'No folder', 'count' => $noFolderCount, 'icon' => 'far fa-folder text-slate-400', 'params' => array_merge($folderBaseParams, ['folder_id' => 'none'])],
+            ])->concat($folders->map(fn ($folder) => [
+                'key' => (string) $folder->id, 'name' => $folder->name, 'count' => $folder->leads_count,
+                'icon' => 'fas fa-folder ' . ($folderDots[$folder->color] ?? $folderDots['blue']),
+                'params' => array_merge($folderBaseParams, ['folder_id' => $folder->id]),
+            ]));
+            $folderCurrent = $folderMenu->firstWhere('key', (string) ($folderId ?? '')) ?? $folderMenu->first();
+        @endphp
+        <div class="relative flex-1 sm:flex-none sm:w-60 min-w-0" data-testid="folder-dropdown">
+            <button type="button" id="folderJump" class="cnm-fdd-btn" aria-haspopup="listbox" aria-expanded="false" aria-controls="folderJumpMenu"
+                    aria-label="Folder: {{ $folderCurrent['name'] }}" title="{{ $folderCurrent['name'] }}" onclick="cnmFolderMenu()">
+                <i class="{{ $folderCurrent['icon'] }} text-[13px]" aria-hidden="true"></i>
+                <span class="truncate min-w-0 text-left">{{ $folderCurrent['name'] }}</span>
+                <span class="cnm-fdd-n">{{ number_format($folderCurrent['count']) }}</span>
+                <i class="fas fa-chevron-down text-[10px] text-slate-400 flex-shrink-0" aria-hidden="true"></i>
+            </button>
+            <div id="folderJumpMenu" class="cnm-fdd-menu hidden" role="listbox" aria-label="Folders">
+                @if($folders->count() > 6)
+                    <div class="relative mb-1.5">
+                        <i class="fas fa-search absolute left-2.5 top-1/2 -translate-y-1/2 text-[11px] text-slate-400" aria-hidden="true"></i>
+                        <input type="text" id="folderJumpSearch" placeholder="Search folders..." autocomplete="off" aria-label="Search folders"
+                               oninput="cnmFolderMenuFilter(this.value)"
+                               class="w-full h-8 pl-7 pr-2 border border-slate-200 rounded-lg text-[12.5px] focus:outline-none focus:border-orange-400">
+                    </div>
+                @endif
+                <div class="max-h-72 overflow-y-auto cnm-scroll">
+                    @foreach($folderMenu as $item)
+                        <a href="{{ route('user.leads', $item['params']) }}" role="option" aria-selected="{{ $item['key'] === $folderCurrent['key'] ? 'true' : 'false' }}"
+                           data-name="{{ \Illuminate\Support\Str::lower($item['name']) }}" title="{{ $item['name'] }}"
+                           class="cnm-fdd-item {{ $item['key'] === $folderCurrent['key'] ? 'is-active' : '' }}">
+                            <i class="{{ $item['icon'] }} text-[12px] w-4 text-center flex-shrink-0" aria-hidden="true"></i>
+                            <span class="truncate min-w-0">{{ $item['name'] }}</span>
+                            <span class="cnm-fdd-n">{{ number_format($item['count']) }}</span>
+                        </a>
+                        @if($loop->index === 1 && $folders->count() > 0)<div class="my-1 border-t border-slate-100" aria-hidden="true"></div>@endif
+                    @endforeach
+                    <p id="folderJumpEmpty" class="hidden px-2 py-3 text-center text-[12px] text-slate-400">No folder found</p>
+                </div>
+            </div>
+        </div>
 
-        <div class="flex items-center gap-2 overflow-x-auto pb-0.5 min-w-0 w-full xl:w-auto xl:flex-1 order-last xl:order-none">
+        <div class="cnm-scroll flex items-center gap-2 overflow-x-auto min-w-0 w-full xl:w-auto xl:flex-1 order-last xl:order-none">
             <a href="{{ route('user.leads', array_merge($folderBaseParams, ['folder_id' => 'none'])) }}" @if($folderId === 'none') aria-current="true" @endif
                data-testid="folder-filter-none" title="Leads that are not in any folder"
                class="cnm-fchip {{ $folderId === 'none' ? 'is-active' : '' }}">
@@ -2866,6 +2930,44 @@ function showToast(message, type) {
 
 // Close modal on Escape
 document.addEventListener('keydown', e => { if (e.key === 'Escape') closeFolderModal(); });
+
+// Folders dropdown in the folders bar
+function cnmFolderMenu(open) {
+    const btn = document.getElementById('folderJump'), menu = document.getElementById('folderJumpMenu');
+    if (!btn || !menu) return;
+    open = open ?? menu.classList.contains('hidden');
+    menu.classList.toggle('hidden', !open);
+    btn.setAttribute('aria-expanded', open ? 'true' : 'false');
+    if (open) {
+        const search = document.getElementById('folderJumpSearch');
+        (search || menu.querySelector('.cnm-fdd-item.is-active') || menu.querySelector('.cnm-fdd-item'))?.focus();
+        menu.querySelector('.cnm-fdd-item.is-active')?.scrollIntoView({ block: 'nearest' });
+    }
+}
+function cnmFolderMenuFilter(q) {
+    q = q.trim().toLowerCase();
+    let shown = 0;
+    document.querySelectorAll('#folderJumpMenu .cnm-fdd-item').forEach(a => {
+        const hit = !q || a.dataset.name.includes(q);
+        a.classList.toggle('hidden', !hit);
+        shown += hit ? 1 : 0;
+    });
+    document.getElementById('folderJumpEmpty')?.classList.toggle('hidden', shown > 0);
+}
+document.addEventListener('click', e => {
+    if (!e.target.closest('[data-testid="folder-dropdown"]')) cnmFolderMenu(false);
+});
+document.addEventListener('keydown', e => {
+    const menu = document.getElementById('folderJumpMenu');
+    if (!menu || menu.classList.contains('hidden')) return;
+    if (e.key === 'Escape') { cnmFolderMenu(false); document.getElementById('folderJump').focus(); return; }
+    if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return;
+    const items = [...menu.querySelectorAll('.cnm-fdd-item:not(.hidden)')];
+    if (!items.length) return;
+    e.preventDefault();
+    const i = items.indexOf(document.activeElement);
+    items[e.key === 'ArrowDown' ? Math.min(i + 1, items.length - 1) : Math.max(i - 1, 0)].focus();
+});
 </script>
 @if(\App\Services\PlanFeatures::enabled(auth()->user(), 'ai_sales_profile_enabled'))
     @include('user.ai-outreach._analyze-modal')
