@@ -164,6 +164,8 @@ class FolderSendService
                 'owner_user_id' => $owner->id, 'user_id' => $user->id, 'folder_id' => $folder->id, 'folder_name' => mb_substr($folder->name, 0, 150),
                 'provider' => $provider, 'resend_sender_id' => $provider === 'resend' ? $senderId : null,
                 'interval_seconds' => $intervalMinutes * 60, 'status' => LeadFolderSend::RUNNING, 'total' => count($rows),
+                'message' => $custom ? self::MESSAGE_CUSTOM : self::MESSAGE_AI,
+                'custom_subject' => $custom['subject'] ?? null, 'custom_body' => $custom['body'] ?? null,
             ]);
 
             $slot = 0;
@@ -263,6 +265,117 @@ class FolderSendService
         }
 
         return $handled;
+    }
+
+    public const READY_REASON = 'Ready now. Use "Start skipped" to send it.';
+
+    /** ai | custom for this run; older runs did not store it, so look at their drafts. */
+    public function messageMode(LeadFolderSend $send): string
+    {
+        if ($send->message) {
+            return $send->message;
+        }
+        $draftIds = $send->items()->whereNotNull('draft_id')->limit(20)->pluck('draft_id');
+
+        return $draftIds->isNotEmpty() && AiEmailDraft::whereIn('id', $draftIds)->where('prompt_version', 'folder-custom')->exists()
+            ? self::MESSAGE_CUSTOM : self::MESSAGE_AI;
+    }
+
+    /** A "one message for everyone" run from before the message was stored cannot add new leads. */
+    public function canAddLeads(LeadFolderSend $send): bool
+    {
+        return $this->messageMode($send) === self::MESSAGE_AI || filled($send->custom_body);
+    }
+
+    /**
+     * Bring the run up to date with its folder: leads added to the folder later appear here as
+     * skipped, and every skipped lead gets its current reason ("ready now" once it was analysed).
+     * Nothing is sent. @return int skipped leads that are ready now
+     */
+    public function sync(User $user, LeadFolderSend $send): int
+    {
+        $folder = $send->folder_id ? LeadFolder::where('user_id', $send->owner_user_id)->find($send->folder_id) : null;
+        if (!$folder) {
+            return 0;
+        }
+        $mode = $this->messageMode($send);
+        $canStart = $this->canAddLeads($send);
+        $existing = $send->items()->get()->keyBy('saved_lead_id');
+        $ready = 0;
+        foreach ($this->plan($user, $folder, $send->provider, $mode, $send->resend_sender_id) as $row) {
+            $item = $existing->get($row['lead']->id);
+            if ($item && $item->status !== LeadFolderSendItem::SKIPPED) {
+                continue; // already sent, waiting, failed or stopped: handled elsewhere
+            }
+            $isReady = $row['ready'] && $canStart;
+            $reason = $row['ready'] ? ($canStart ? self::READY_REASON : 'Your message for this run was not saved, so new leads cannot be added. Start a new folder send.') : $row['reason'];
+            $values = [
+                'lead_name' => mb_substr((string) $row['lead']->name, 0, 255), 'recipient' => $row['recipient'] ?: null,
+                'draft_id' => $row['draft']?->id, 'reason' => mb_substr((string) $reason, 0, 255),
+            ];
+            if ($item) {
+                $item->forceFill($values)->save();
+            } else {
+                LeadFolderSendItem::insertOrIgnore([array_merge($values, [
+                    'send_id' => $send->id, 'saved_lead_id' => $row['lead']->id, 'status' => LeadFolderSendItem::SKIPPED,
+                    'created_at' => now(), 'updated_at' => now(),
+                ])]);
+            }
+            $ready += $isReady ? 1 : 0;
+        }
+        $send->forceFill(['total' => $send->items()->count()])->save();
+
+        return $ready;
+    }
+
+    /**
+     * Skipped leads that can be sent now join the queue, one per interval after anything waiting.
+     * The user confirmed, so their AI emails are approved (as when the run was started).
+     */
+    public function startSkipped(User $user, LeadFolderSend $send): int
+    {
+        $this->sync($user, $send);
+        if (!$this->canAddLeads($send)) {
+            return 0;
+        }
+        $folder = LeadFolder::where('user_id', $send->owner_user_id)->find($send->folder_id);
+        if (!$folder) {
+            return 0;
+        }
+        $owner = $user->getAccountOwner();
+        $mode = $this->messageMode($send);
+        $rows = collect($this->plan($user, $folder, $send->provider, $mode, $send->resend_sender_id))->filter(fn ($r) => $r['ready'])->keyBy(fn ($r) => $r['lead']->id);
+
+        return DB::transaction(function () use ($user, $owner, $send, $rows, $mode) {
+            $items = $send->items()->where('status', LeadFolderSendItem::SKIPPED)->whereIn('saved_lead_id', $rows->keys())->orderBy('id')->lockForUpdate()->get();
+            if ($items->isEmpty()) {
+                return 0;
+            }
+            $gap = max(60, (int) $send->interval_seconds);
+            $lastWaiting = $send->items()->where('status', LeadFolderSendItem::PENDING)->max('due_at');
+            $next = $lastWaiting ? \Illuminate\Support\Carbon::parse($lastWaiting)->addSeconds($gap) : now();
+            if ($next->lt(now())) {
+                $next = now();
+            }
+            foreach ($items as $item) {
+                $row = $rows->get($item->saved_lead_id);
+                $draft = $mode === self::MESSAGE_CUSTOM
+                    ? $this->customDraft($user, $owner, $row['lead'], (string) $send->custom_subject, (string) $send->custom_body)
+                    : $row['draft'];
+                if ($mode !== self::MESSAGE_CUSTOM && $row['needs_approval']) {
+                    $draft->forceFill(['review_status' => AiEmailDraft::REVIEW_APPROVED, 'approved_at' => now(), 'approved_by_user_id' => $user->id])->save();
+                }
+                $item->forceFill([
+                    'status' => LeadFolderSendItem::PENDING, 'draft_id' => $draft->id, 'recipient' => $row['recipient'],
+                    'due_at' => $next->copy(), 'processed_at' => null, 'reason' => null,
+                ])->save();
+                $next->addSeconds($gap);
+            }
+            $send->forceFill(['status' => LeadFolderSend::RUNNING, 'finished_at' => null])->save();
+            EmailAuditLog::record($send->owner_user_id, $user->id, 'folder_send_skipped_started', null, ['send_id' => $send->id, 'started' => $items->count()]);
+
+            return $items->count();
+        });
     }
 
     /** True when the only reason is today's sending allowance (Resend per-day or Gmail daily limit). */
