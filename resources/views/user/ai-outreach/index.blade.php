@@ -67,10 +67,7 @@
                 <i class="fas fa-search absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 text-xs pointer-events-none"></i>
                 <input type="text" name="q" value="{{ request('q') }}" maxlength="100" placeholder="Search business name" aria-label="Search business name" class="ui-field !pl-8">
             </div>
-            <select name="folder" class="ui-field" aria-label="Folder">
-                <option value="">All folders</option>
-                @foreach($folders as $fo)<option value="{{ $fo->id }}" @selected((int) request('folder') === $fo->id)>{{ $fo->name }}</option>@endforeach
-            </select>
+            <x-folder-picker :folders="$folders" name="folder" :selected="request('folder')" id="outreachFolderFilter" empty="All folders" size="md" class="lg:col-span-2" data-testid="folder-filter" />
             <select name="email" class="ui-field" aria-label="Email" data-testid="email-filter">
                 <option value="">Email: all</option>
                 <option value="has" @selected(request('email') === 'has')>Has email</option>
@@ -82,7 +79,7 @@
                     <option value="{{ $value }}" @selected(request('status') === $value)>{{ $label }}</option>
                 @endforeach
             </select>
-            <div class="flex gap-2 lg:col-span-2 min-w-0">
+            <div class="flex gap-2 min-w-0">
                 <select name="review" class="ui-field flex-1 min-w-0" aria-label="Email status">
                     <option value="">All email statuses</option>
                     <option value="draft" @selected(request('review') === 'draft')>Draft</option>
@@ -110,12 +107,9 @@
         <form id="folder-form" method="POST" action="{{ route('user.ai-outreach.folders.add') }}" class="px-3 sm:px-4 py-2 border-b border-slate-100 bg-slate-50 flex flex-col sm:flex-row sm:items-center gap-2 text-[12.5px]">
             @csrf
             <span class="text-slate-700"><strong id="cnm-selected">0</strong> selected →</span>
-            <select name="folder_id" class="ui-field ui-sm sm:!w-48" aria-label="Add to folder"
-                    onchange="document.getElementById('cnm-new-folder').classList.toggle('hidden', this.value !== ''); ">
-                <option value="">+ New folder…</option>
-                @foreach($folders as $fo)<option value="{{ $fo->id }}">{{ $fo->name }}</option>@endforeach
-            </select>
-            <input id="cnm-new-folder" type="text" name="new_folder" maxlength="100" placeholder="New folder name" aria-label="New folder name" class="ui-field ui-sm sm:!w-48 {{ $folders->isNotEmpty() ? 'hidden' : '' }}">
+            <x-folder-picker :folders="$folders" name="folder_id" id="outreachAddFolder" empty="+ New folder…" empty-icon="fas fa-folder-plus text-orange-500"
+                             onpick="cnmOutreachFolderPicked" size="sm" class="sm:w-56" data-testid="add-to-folder" />
+            <input id="cnm-new-folder" type="text" name="new_folder" maxlength="100" placeholder="New folder name" aria-label="New folder name" class="ui-field ui-sm sm:!w-48">
             <button class="ui-btn-light ui-sm"><i class="fas fa-folder-plus"></i> Add to folder</button>
             <span class="hidden sm:inline text-slate-300" aria-hidden="true">|</span>
             <button type="submit" formaction="{{ route('user.ai-outreach.drafts.bulk-approve') }}" data-testid="bulk-approve"
@@ -159,6 +153,12 @@ function cnmChangePerPage(value) {
     url.searchParams.set('per_page', value);
     url.searchParams.delete('page');
     window.location.href = url.toString();
+}
+// "+ New folder…" shows the name box; picking an existing folder hides it
+function cnmOutreachFolderPicked(value) {
+    const box = document.getElementById('cnm-new-folder');
+    box.classList.toggle('hidden', value !== '');
+    if (value === '') box.focus();
 }
 function cnmConfirmBulkApprove() {
     const n = document.querySelectorAll('.cnm-row-check:checked').length;

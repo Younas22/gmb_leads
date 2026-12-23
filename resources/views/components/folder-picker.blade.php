@@ -3,18 +3,22 @@
     lead count on the right, "N folders" header and a search box for long lists.
     $folders: LeadFolder models with leads_count (and optionally ready_count).
     autosubmit: submit the surrounding form when a folder is picked.
+    empty / emptyIcon: an extra first item with an empty value ("All folders", "+ New folder…").
+    onpick: name of a global JS function called with (value, root) after a pick.
+    size: "md" for a 36px button, "sm" for 30px.
 --}}
-@props(['folders', 'name' => 'folder_id', 'selected' => null, 'id' => 'folderPicker', 'autosubmit' => false, 'required' => false])
+@props(['folders', 'name' => 'folder_id', 'selected' => null, 'id' => 'folderPicker', 'autosubmit' => false, 'required' => false,
+        'placeholder' => 'Choose a folder…', 'empty' => null, 'emptyIcon' => 'fas fa-layer-group text-slate-400', 'onpick' => null, 'size' => null])
 @php
     $dots = ['blue' => 'text-blue-500', 'green' => 'text-green-500', 'purple' => 'text-purple-500', 'red' => 'text-red-500', 'orange' => 'text-orange-500', 'pink' => 'text-pink-500', 'teal' => 'text-teal-500'];
     $current = $selected ? $folders->firstWhere('id', (int) $selected) : null;
     $iconFor = fn ($f) => 'fas fa-folder ' . ($dots[$f->color ?? 'blue'] ?? $dots['blue']);
 @endphp
-<div {{ $attributes->merge(['class' => 'cnm-fp relative min-w-0']) }} data-folder-picker data-autosubmit="{{ $autosubmit ? '1' : '0' }}" data-required="{{ $required ? '1' : '0' }}">
+<div {{ $attributes->merge(['class' => 'cnm-fp relative min-w-0' . ($size ? ' is-' . $size : '')]) }} data-folder-picker data-autosubmit="{{ $autosubmit ? '1' : '0' }}" data-required="{{ $required ? '1' : '0' }}" @if($onpick) data-onpick="{{ $onpick }}" @endif>
     <input type="hidden" name="{{ $name }}" value="{{ $current?->id }}" data-fp-input>
     <button type="button" id="{{ $id }}" class="cnm-fp-btn" aria-haspopup="listbox" aria-expanded="false" aria-controls="{{ $id }}Menu" onclick="cnmFp.toggle(this)">
-        <i class="{{ $current ? $iconFor($current) : 'far fa-folder text-slate-400' }} text-[13px] flex-shrink-0" aria-hidden="true" data-fp-icon></i>
-        <span class="truncate min-w-0 text-left {{ $current ? '' : 'text-slate-400' }}" data-fp-label>{{ $current?->name ?? 'Choose a folder…' }}</span>
+        <i class="{{ $current ? $iconFor($current) : ($empty ? $emptyIcon : 'far fa-folder text-slate-400') }} text-[13px] flex-shrink-0" aria-hidden="true" data-fp-icon></i>
+        <span class="truncate min-w-0 text-left {{ $current || $empty ? '' : 'text-slate-400' }}" data-fp-label>{{ $current?->name ?? $empty ?? $placeholder }}</span>
         <span class="cnm-fp-n {{ $current ? '' : 'hidden' }}" data-fp-count title="Leads">{{ $current ? number_format($current->leads_count) : '' }}</span>
         <i class="fas fa-chevron-down text-[10px] text-slate-400 flex-shrink-0 ml-auto" aria-hidden="true"></i>
     </button>
@@ -31,6 +35,14 @@
             </div>
         @endif
         <div class="max-h-72 overflow-y-auto">
+            @if($empty)
+                <button type="button" role="option" aria-selected="{{ $current ? 'false' : 'true' }}" class="cnm-fp-item {{ $current ? '' : 'is-active' }}"
+                        data-value="" data-name="{{ $empty }}" data-search="{{ \Illuminate\Support\Str::lower($empty) }}" data-icon="{{ $emptyIcon }}" data-count="" onclick="cnmFp.pick(this)">
+                    <i class="{{ $emptyIcon }} text-[12px] w-4 text-center flex-shrink-0" aria-hidden="true"></i>
+                    <span class="min-w-0 flex-1 text-left truncate">{{ $empty }}</span>
+                </button>
+                @if($folders->isNotEmpty())<div class="my-1 border-t border-slate-100" aria-hidden="true"></div>@endif
+            @endif
             @foreach($folders as $f)
                 <button type="button" role="option" aria-selected="{{ $current?->id === $f->id ? 'true' : 'false' }}"
                         class="cnm-fp-item {{ $current?->id === $f->id ? 'is-active' : '' }}" title="{{ $f->name }}"
@@ -57,6 +69,9 @@
     .cnm-fp-btn { width: 100%; height: 38px; display: flex; align-items: center; gap: 8px; padding: 0 10px; border: 1px solid #d1d5db; border-radius: 8px; background: #fff; color: #0f172a; font-size: 13px; font-weight: 500; transition: border-color .15s, box-shadow .15s; }
     .cnm-fp-btn:hover { border-color: #9ca3af; }
     .cnm-fp-btn:focus-visible, .cnm-fp-btn[aria-expanded="true"] { outline: none; border-color: #f97316; box-shadow: 0 0 0 3px rgba(249, 115, 22, .15); }
+    .cnm-fp.is-md .cnm-fp-btn { height: 36px; border-color: #cbd5e1; border-radius: 9px; }
+    .cnm-fp.is-sm .cnm-fp-btn { height: 30px; font-size: 12px; padding: 0 9px; gap: 6px; }
+    .cnm-fp.is-sm .cnm-fp-n { height: 18px; min-width: 20px; padding: 0 6px; font-size: 10.5px; }
     .cnm-fp.is-invalid .cnm-fp-btn { border-color: #ef4444; box-shadow: 0 0 0 3px rgba(239, 68, 68, .12); }
     .cnm-fp-n { flex-shrink: 0; min-width: 22px; height: 20px; padding: 0 7px; border-radius: 999px; background: #f1f5f9; color: #475569; font-size: 11px; font-weight: 600; display: inline-flex; align-items: center; justify-content: center; }
     .cnm-fp-n.hidden { display: none; }
@@ -93,11 +108,12 @@ window.cnmFp = {
         root.querySelector('[data-fp-icon]').className = item.dataset.icon + ' text-[13px] flex-shrink-0';
         const count = root.querySelector('[data-fp-count]');
         count.textContent = item.dataset.count;
-        count.classList.remove('hidden');
+        count.classList.toggle('hidden', item.dataset.count === '');
         root.querySelectorAll('.cnm-fp-item').forEach(i => { i.classList.toggle('is-active', i === item); i.setAttribute('aria-selected', i === item ? 'true' : 'false'); });
         root.classList.remove('is-invalid');
         this.close(root);
         root.querySelector('.cnm-fp-btn').focus();
+        if (root.dataset.onpick && typeof window[root.dataset.onpick] === 'function') window[root.dataset.onpick](item.dataset.value, root);
         if (root.dataset.autosubmit === '1') root.closest('form')?.submit();
     },
     filter(input) {

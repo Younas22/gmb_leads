@@ -49,7 +49,7 @@ class AiOutreachController extends Controller
         // Rows per page (same idea as My Leads); "all" is capped so a huge account can't stall the page
         $perPage = $request->input('per_page', self::PER_PAGE_DEFAULT);
         $perPage = $perPage === 'all' ? self::PER_PAGE_ALL_CAP : (int) $perPage;
-        $folders = \App\Models\LeadFolder::where('user_id', $owner->id)->orderBy('name')->get(['id', 'name', 'color']);
+        $folders = \App\Models\LeadFolder::where('user_id', $owner->id)->withCount('leads')->orderBy('name')->get(['id', 'name', 'color']);
 
         $analyses = AiLeadAnalysis::ownedBy($owner)
             // Lead folders (same folders as My Leads)
