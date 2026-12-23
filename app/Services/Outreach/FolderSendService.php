@@ -265,6 +265,73 @@ class FolderSendService
         return $handled;
     }
 
+    /** True when the only reason is today's sending allowance (Resend per-day or Gmail daily limit). */
+    public static function isDailyLimit(array $problems): bool
+    {
+        if ($problems === []) {
+            return false;
+        }
+        foreach ($problems as $p) {
+            if (!str_contains($p, 'per day') && !str_contains($p, "today's sending limit")) {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    /** Put $item and every later waiting email of the run on tomorrow, keeping the interval. */
+    private function postponeToTomorrow(LeadFolderSend $send, LeadFolderSendItem $item): void
+    {
+        $start = now()->addDay()->startOfDay()->addMinutes(5);
+        $gap = max(60, (int) $send->interval_seconds);
+        $reason = 'Daily sending limit reached. Rescheduled for tomorrow.';
+
+        // The claim set it to queued with a query, so write the status back the same way
+        LeadFolderSendItem::whereKey($item->id)->update(['status' => LeadFolderSendItem::PENDING, 'processed_at' => null, 'updated_at' => now()]);
+        $item->refresh();
+        // Re-space every waiting email: item first, then the rest in order; never earlier than planned
+        $waiting = $send->items()->where('status', LeadFolderSendItem::PENDING)->whereKeyNot($item->id)->orderBy('due_at')->orderBy('id')->get()->prepend($item);
+        $next = $start->copy();
+        $slot = 0;
+        foreach ($waiting as $w) {
+            $due = $w->due_at && $w->due_at->gt($next) ? $w->due_at->copy() : $next->copy();
+            $w->forceFill(['due_at' => $due, 'reason' => $due->eq($w->due_at) && $w->id !== $item->id ? $w->reason : $reason])->save();
+            $next = $due->copy()->addSeconds($gap);
+            $slot++;
+        }
+        EmailAuditLog::record($send->owner_user_id, $send->user_id, 'folder_send_postponed', null, ['send_id' => $send->id, 'moved' => $slot, 'until' => $start->toIso8601String()]);
+    }
+
+    /**
+     * "Not sent" emails go back in the queue, one per interval after anything still waiting.
+     * Each one is checked again when its turn comes (do-not-email, limits, already sent).
+     */
+    public function retryFailed(User $user, LeadFolderSend $send): int
+    {
+        return DB::transaction(function () use ($user, $send) {
+            $failed = $send->items()->where('status', LeadFolderSendItem::FAILED)->orderBy('due_at')->orderBy('id')->lockForUpdate()->get();
+            if ($failed->isEmpty()) {
+                return 0;
+            }
+            $gap = max(60, (int) $send->interval_seconds);
+            $lastWaiting = $send->items()->where('status', LeadFolderSendItem::PENDING)->max('due_at');
+            $next = $lastWaiting ? \Illuminate\Support\Carbon::parse($lastWaiting)->addSeconds($gap) : now();
+            if ($next->lt(now())) {
+                $next = now();
+            }
+            foreach ($failed as $i) {
+                $i->forceFill(['status' => LeadFolderSendItem::PENDING, 'due_at' => $next->copy(), 'processed_at' => null, 'reason' => 'Retrying']);
+                $i->save();
+                $next->addSeconds($gap);
+            }
+            $send->forceFill(['status' => LeadFolderSend::RUNNING, 'finished_at' => null])->save();
+            EmailAuditLog::record($send->owner_user_id, $user->id, 'folder_send_retried', null, ['send_id' => $send->id, 'retried' => $failed->count()]);
+
+            return $failed->count();
+        });
+    }
+
     private function sendItem(LeadFolderSend $send, LeadFolderSendItem $item): void
     {
         // Claim first so two workers can never send the same item
@@ -293,6 +360,14 @@ class FolderSendService
                 report($e);
                 $problems[] = 'Could not be queued (unexpected error).';
             }
+        }
+
+        // Daily plan limit: not a real failure. Move this email and the rest of the run to
+        // tomorrow (same spacing) so they go out automatically when the allowance resets.
+        if (!$email && self::isDailyLimit($problems)) {
+            $this->postponeToTomorrow($send, $item);
+
+            return;
         }
 
         $item->forceFill($email && $problems === []

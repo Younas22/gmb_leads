@@ -225,4 +225,57 @@ class FolderSendTest extends ResendTestCase
         $this->actingAs($user)->get('/user/campaigns/folder-sends/' . $send->id)->assertNotFound();
         $this->actingAs($user)->post("/user/campaigns/folder-sends/{$send->id}/cancel")->assertNotFound();
     }
+
+    public function test_daily_limit_moves_the_rest_to_tomorrow_instead_of_failing(): void
+    {
+        $user = $this->resendUser(['resend_emails_daily' => '1']);
+        [, , $sender] = $this->connectResend($user);
+        $this->actingAs($user)->put('/user/email-sending/resend/lead-outreach', ['enabled' => '1', 'acknowledge' => '1']);
+        $this->respondWith(self::API . '/emails', fn () => Http::response(['id' => 're_lim_1']));
+        $f = $this->folderWith($user, [$this->analysed($user, 'Alpha Travel', 'a@alpha.example'), $this->analysed($user, 'Beta Tours', 'b@beta.example'), $this->analysed($user, 'Gamma Trips', 'c@gamma.example')]);
+        $this->start($user, $f, ['provider' => 'resend', 'sender_id' => $sender->id, 'expected_ready' => 3])->assertSessionHas('success');
+        $send = LeadFolderSend::sole();
+
+        $this->artisan('outreach:folder-sends');          // 1st: sent (1 of 1 used)
+        $this->travel(3)->minutes();
+        $this->artisan('outreach:folder-sends');          // 2nd: limit -> postponed, not failed
+
+        $this->assertSame(0, $send->items()->where('status', LeadFolderSendItem::FAILED)->count());
+        $this->assertSame(2, $send->items()->where('status', LeadFolderSendItem::PENDING)->count());
+        $this->assertSame(LeadFolderSend::RUNNING, $send->fresh()->status);
+        $waiting = $send->items()->where('status', LeadFolderSendItem::PENDING)->orderBy('due_at')->get();
+        $this->assertTrue($waiting[0]->due_at->isTomorrow());
+        $this->assertSame(180, (int) $waiting[0]->due_at->diffInSeconds($waiting[1]->due_at), 'Interval kept');
+        $this->assertStringContainsString('tomorrow', $waiting[0]->reason);
+
+        $this->travelTo($waiting[0]->due_at->copy()->addMinute());
+        $this->artisan('outreach:folder-sends');
+        $this->assertSame(2, OutboundEmail::where('status', 'sent')->count(), 'Goes out once the allowance resets');
+    }
+
+    public function test_not_sent_emails_can_be_retried_from_the_send_page(): void
+    {
+        $user = $this->resendUser();
+        $this->connect($user);
+        $this->gmailAccepts();
+        $f = $this->folderWith($user, [$this->analysed($user, 'Alpha Travel', 'a@alpha.example'), $this->analysed($user, 'Beta Tours', 'b@beta.example')]);
+        $this->start($user, $f);
+        $send = LeadFolderSend::sole();
+        $send->items()->update(['status' => LeadFolderSendItem::FAILED, 'reason' => 'This would exceed your plan limit for Resend emails per day (50 of 50 used).']);
+        $send->forceFill(['status' => LeadFolderSend::COMPLETED, 'finished_at' => now()])->save();
+
+        $this->actingAs($user)->get("/user/campaigns/folder-sends/{$send->id}")->assertOk()->assertSee('Retry 2 not sent');
+        $this->actingAs($user)->post("/user/campaigns/folder-sends/{$send->id}/retry")->assertSessionHas('success');
+
+        $this->assertSame(LeadFolderSend::RUNNING, $send->fresh()->status);
+        $this->assertSame(2, $send->items()->where('status', LeadFolderSendItem::PENDING)->count());
+        $this->artisan('outreach:folder-sends');
+        $this->travel(3)->minutes();
+        $this->artisan('outreach:folder-sends');
+        $this->assertSame(2, OutboundEmail::where('status', 'sent')->count());
+        $this->assertSame(LeadFolderSend::COMPLETED, $send->fresh()->status);
+
+        $other = $this->resendUser();
+        $this->actingAs($other)->post("/user/campaigns/folder-sends/{$send->id}/retry")->assertNotFound();
+    }
 }

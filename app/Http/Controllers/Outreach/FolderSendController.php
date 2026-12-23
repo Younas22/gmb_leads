@@ -132,6 +132,17 @@ class FolderSendController extends Controller
         return back()->with('success', "Stopped. {$n} email(s) that had not been sent yet were cancelled.");
     }
 
+    public function retry(Request $request, int $send)
+    {
+        $this->authorizeSending($request);
+        $model = $this->find($request, $send);
+        $n = $this->service->retryFailed($request->user(), $model);
+
+        return back()->with('success', $n
+            ? "{$n} email(s) that were not sent are back in the queue, one every " . max(1, intdiv((int) $model->interval_seconds, 60)) . ' minute(s). Each is checked again before sending.'
+            : 'There are no "Not sent" emails to retry.');
+    }
+
     /** gmail / resend → label, only what this account can use. */
     private function providers(Request $request): array
     {
