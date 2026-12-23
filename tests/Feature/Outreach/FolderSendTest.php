@@ -278,4 +278,64 @@ class FolderSendTest extends ResendTestCase
         $other = $this->resendUser();
         $this->actingAs($other)->post("/user/campaigns/folder-sends/{$send->id}/retry")->assertNotFound();
     }
+
+    public function test_skipped_leads_analysed_later_and_new_folder_leads_can_be_started(): void
+    {
+        $user = $this->resendUser();
+        $this->connect($user);
+        $this->gmailAccepts();
+        $a = $this->analysed($user, 'Alpha Travel', 'a@alpha.example');
+        $b = $this->analysed($user, 'Beta Tours', 'b@beta.example');
+        $f = $this->folderWith($user, [$a, $b]);
+        $b->forceFill(['is_current' => false])->save();   // Beta has no AI email yet
+        $this->start($user, $f, ['expected_ready' => 1])->assertSessionHas('success');
+        $send = LeadFolderSend::sole();
+        $this->artisan('outreach:folder-sends');
+        $this->assertSame(LeadFolderSend::COMPLETED, $send->fresh()->status);
+        $this->assertSame('No AI email yet (analyse this lead in AI Outreach)', LeadFolderSendItem::where('recipient', 'b@beta.example')->value('reason'));
+
+        // Later: Beta gets analysed, and a new analysed lead is added to the folder
+        $b->forceFill(['is_current' => true])->save();
+        $c = $this->analysed($user, 'Gamma Trips', 'c@gamma.example');
+        $f->leads()->attach($c->saved_lead_id);
+        \Illuminate\Support\Facades\Cache::flush();
+
+        $this->actingAs($user)->get("/user/campaigns/folder-sends/{$send->id}")->assertOk()->assertSee('Start 2 skipped')->assertSee('Gamma Trips');
+        $this->assertSame(3, $send->fresh()->total);
+        $this->actingAs($user)->post("/user/campaigns/folder-sends/{$send->id}/start-skipped")->assertSessionHas('success');
+
+        $this->assertSame(LeadFolderSend::RUNNING, $send->fresh()->status);
+        $this->assertSame(AiEmailDraft::REVIEW_APPROVED, $c->fresh()->review_status);
+        $this->artisan('outreach:folder-sends');
+        $this->travel(3)->minutes();
+        $this->artisan('outreach:folder-sends');
+        $this->assertEqualsCanonicalizing(['a@alpha.example', 'b@beta.example', 'c@gamma.example'], OutboundEmail::where('status', 'sent')->pluck('to_email')->all());
+
+        // Nothing is sent twice
+        $this->actingAs($user)->post("/user/campaigns/folder-sends/{$send->id}/start-skipped")->assertSessionHas('success');
+        $this->assertSame(0, $send->items()->where('status', LeadFolderSendItem::PENDING)->count());
+        $this->assertSame(3, OutboundEmail::count());
+    }
+
+    public function test_one_message_runs_send_the_same_message_to_leads_added_later(): void
+    {
+        $user = $this->resendUser();
+        $this->connect($user);
+        $this->gmailAccepts();
+        $f = $this->folderWith($user, [$this->analysed($user, 'Alpha Travel', 'a@alpha.example')]);
+        $this->start($user, $f, ['expected_ready' => 1, 'message' => 'custom', 'subject' => 'Hi {{business_name}}', 'body' => 'Hello {{business_name}}, quick idea.']);
+        $send = LeadFolderSend::sole();
+        $this->artisan('outreach:folder-sends');
+
+        $c = $this->draftFor($user, [], ['name' => 'Gamma Trips', 'email' => 'c@gamma.example']); // not analysed: fine for one message
+        $f->leads()->attach($c->saved_lead_id);
+        \Illuminate\Support\Facades\Cache::flush();
+        $this->actingAs($user)->get("/user/campaigns/folder-sends/{$send->id}")->assertSee('Start 1 skipped');
+        $this->actingAs($user)->post("/user/campaigns/folder-sends/{$send->id}/start-skipped");
+        $this->travel(3)->minutes();
+        $this->artisan('outreach:folder-sends');
+
+        $email = OutboundEmail::where('to_email', 'c@gamma.example')->sole();
+        $this->assertSame('Hi Gamma Trips', $email->subject);
+    }
 }
