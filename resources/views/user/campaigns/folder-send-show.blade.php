@@ -4,6 +4,12 @@
 
 @section('content')
 <div class="p-4 lg:p-8 max-w-6xl mx-auto space-y-6">
+    @if($errors->any())<div class="bg-red-50 border border-red-200 text-red-800 rounded-xl px-4 py-3 text-sm" role="alert">{{ $errors->first() }}</div>@endif
+    @if(($counts['skipped'] ?? 0) > $readySkipped)
+        <div class="bg-blue-50 border border-blue-200 text-blue-800 rounded-xl px-4 py-3 text-sm">
+            {{ ($counts['skipped'] ?? 0) - $readySkipped }} lead(s) are skipped (no AI email yet, no address, etc.). Leads you analyse later in AI Outreach, or add to the folder "{{ $send->folder_name }}", show up here; then use <strong>Start skipped</strong>.
+        </div>
+    @endif
     @if(session('success'))<div class="bg-green-50 border border-green-200 text-green-800 rounded-xl px-4 py-3 text-sm" role="status">{{ session('success') }}</div>@endif
 
     <div class="bg-white border border-orange-100 rounded-2xl p-5 flex flex-wrap items-start justify-between gap-3">
@@ -21,6 +27,11 @@
             @endif
         </div>
         <div class="flex flex-wrap gap-2">
+        @if($readySkipped > 0)
+            <form method="POST" action="{{ route('user.folder-sends.start-skipped', $send->id) }}" onsubmit="return confirm('Approve and send {{ $readySkipped }} skipped lead(s) that are ready now? They go out one per interval.');">@csrf
+                <button class="px-4 py-2 rounded-lg bg-green-600 text-white hover:bg-green-700 text-sm font-medium"><i class="fas fa-play mr-1"></i> Start {{ $readySkipped }} skipped</button>
+            </form>
+        @endif
         @if(($counts['failed'] ?? 0) > 0)
             <form method="POST" action="{{ route('user.folder-sends.retry', $send->id) }}" onsubmit="return confirm('Put the {{ $counts['failed'] }} \'Not sent\' email(s) back in the queue? They go out one per interval and are checked again first.');">@csrf
                 <button class="px-4 py-2 rounded-lg bg-indigo-600 text-white hover:bg-indigo-700 text-sm font-medium"><i class="fas fa-redo mr-1"></i> Retry {{ $counts['failed'] }} not sent</button>
