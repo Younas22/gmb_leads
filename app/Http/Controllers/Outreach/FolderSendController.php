@@ -116,8 +116,11 @@ class FolderSendController extends Controller
     public function show(Request $request, int $send)
     {
         $model = $this->find($request, $send);
+        // Leads added to the folder or analysed since the run started show up here (as skipped)
+        $readySkipped = \Illuminate\Support\Facades\Cache::remember("folder-send-sync:{$model->id}", 30, fn () => $this->service->sync($request->user(), $model));
 
         return view('user.campaigns.folder-send-show', [
+            'readySkipped' => $readySkipped,
             'send' => $model,
             'items' => $model->items()->with('email:id,status,delivery_status,error_message')->orderByRaw('due_at IS NULL')->orderBy('due_at')->orderBy('id')->paginate(50),
             'counts' => $model->counts(),
@@ -141,6 +144,21 @@ class FolderSendController extends Controller
         return back()->with('success', $n
             ? "{$n} email(s) that were not sent are back in the queue, one every " . max(1, intdiv((int) $model->interval_seconds, 60)) . ' minute(s). Each is checked again before sending.'
             : 'There are no "Not sent" emails to retry.');
+    }
+
+    public function startSkipped(Request $request, int $send)
+    {
+        $this->authorizeSending($request);
+        $model = $this->find($request, $send);
+        if ($problems = $this->service->providerProblems($request->user(), $model->provider, $model->resend_sender_id)) {
+            return back()->withErrors(['provider' => implode(' ', $problems)]);
+        }
+        $n = $this->service->startSkipped($request->user(), $model);
+        \Illuminate\Support\Facades\Cache::forget("folder-send-sync:{$model->id}");
+
+        return back()->with('success', $n
+            ? "{$n} skipped lead(s) approved and added to the queue, one every " . max(1, intdiv((int) $model->interval_seconds, 60)) . ' minute(s).'
+            : 'No skipped leads are ready yet. Analyse them in AI Outreach first, then come back.');
     }
 
     /** gmail / resend → label, only what this account can use. */
