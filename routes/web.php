@@ -379,6 +379,7 @@ Route::middleware(['web', 'auth'])->group(function () {
                 Route::post('/campaigns/folder-send', [$fs, 'store'])->middleware('throttle:email-send')->name('folder-sends.store');
                 Route::get('/campaigns/folder-sends/{send}', [$fs, 'show'])->whereNumber('send')->name('folder-sends.show');
                 Route::post('/campaigns/folder-sends/{send}/cancel', [$fs, 'cancel'])->whereNumber('send')->name('folder-sends.cancel');
+                Route::post('/campaigns/folder-sends/{send}/retry', [$fs, 'retry'])->whereNumber('send')->middleware('throttle:email-send')->name('folder-sends.retry');
 
                 // Campaigns to opted-in contacts (Phase 5)
                 Route::prefix('campaigns')->name('campaigns.')
