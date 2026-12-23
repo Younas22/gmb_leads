@@ -380,6 +380,7 @@ Route::middleware(['web', 'auth'])->group(function () {
                 Route::get('/campaigns/folder-sends/{send}', [$fs, 'show'])->whereNumber('send')->name('folder-sends.show');
                 Route::post('/campaigns/folder-sends/{send}/cancel', [$fs, 'cancel'])->whereNumber('send')->name('folder-sends.cancel');
                 Route::post('/campaigns/folder-sends/{send}/retry', [$fs, 'retry'])->whereNumber('send')->middleware('throttle:email-send')->name('folder-sends.retry');
+                Route::post('/campaigns/folder-sends/{send}/start-skipped', [$fs, 'startSkipped'])->whereNumber('send')->middleware('throttle:email-send')->name('folder-sends.start-skipped');
 
                 // Campaigns to opted-in contacts (Phase 5)
                 Route::prefix('campaigns')->name('campaigns.')
