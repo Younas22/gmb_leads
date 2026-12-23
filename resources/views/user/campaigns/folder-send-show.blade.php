@@ -20,11 +20,18 @@
                 </p>
             @endif
         </div>
+        <div class="flex flex-wrap gap-2">
+        @if(($counts['failed'] ?? 0) > 0)
+            <form method="POST" action="{{ route('user.folder-sends.retry', $send->id) }}" onsubmit="return confirm('Put the {{ $counts['failed'] }} \'Not sent\' email(s) back in the queue? They go out one per interval and are checked again first.');">@csrf
+                <button class="px-4 py-2 rounded-lg bg-indigo-600 text-white hover:bg-indigo-700 text-sm font-medium"><i class="fas fa-redo mr-1"></i> Retry {{ $counts['failed'] }} not sent</button>
+            </form>
+        @endif
         @if($send->status === 'running')
             <form method="POST" action="{{ route('user.folder-sends.cancel', $send->id) }}" onsubmit="return confirm('Stop this folder send? Emails not sent yet will be cancelled.');">@csrf
                 <button class="px-4 py-2 rounded-lg border border-red-300 text-red-700 hover:bg-red-50 text-sm font-medium"><i class="fas fa-stop mr-1"></i> Stop</button>
             </form>
         @endif
+        </div>
     </div>
 
     <div class="grid grid-cols-2 sm:grid-cols-5 gap-3 text-sm">
