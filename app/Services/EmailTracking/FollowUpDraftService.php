@@ -34,6 +34,19 @@ class FollowUpDraftService
     ) {
     }
 
+    /** Why AI cannot write follow-ups for this user, or null when it can. */
+    public function aiUnavailableReason(User $user): ?string
+    {
+        if (!\App\Services\PlanFeatures::enabled($user, 'ai_sales_profile_enabled')) {
+            return 'AI writing needs the AI Outreach add-on. Use the template, or add AI Outreach on the Subscription page.';
+        }
+        if (!$this->ai->isAvailable()) {
+            return 'AI writing is not available right now. Please use the template.';
+        }
+
+        return null;
+    }
+
     /** The latest draft written for this reminder, or null. */
     public function draftFor(EmailFollowUp $followUp): ?AiEmailDraft
     {

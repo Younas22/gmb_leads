@@ -27,9 +27,12 @@ class FollowUpCampaignService
 {
     public const SCOPES = ['due' => 'Due now (overdue + today)', 'all' => 'All open follow-ups'];
 
+    /** Not sendable until the AI is done, so the template never goes out by mistake. */
+    public const WRITING = 'AI is writing this email';
+
     public const MESSAGE_TEMPLATE = 'template';
     public const MESSAGES = [
-        self::MESSAGE_TEMPLATE => 'Follow-up template (or the email you already wrote)',
+        self::MESSAGE_TEMPLATE => 'Personal: AI / your written email, else template',
         FolderSendService::MESSAGE_CUSTOM => 'One message for everyone',
     ];
 
@@ -65,6 +68,7 @@ class FollowUpCampaignService
                 !$f->lead => 'A contact, not a saved lead',
                 !OutboundEmailService::validRecipient($recipient) => $recipient === '' ? 'No email address' : 'Email address is not valid',
                 isset($waiting[$f->id]) => 'Already waiting in another follow-up campaign',
+                $message === self::MESSAGE_TEMPLATE && $f->ai_status === EmailFollowUp::AI_QUEUED => self::WRITING,
                 isset($leads[$f->saved_lead_id]) => 'This lead has an earlier reminder in this list',
                 default => self::blockedReason($f)
                     ?? (EmailSuppression::isSuppressed($owner->id, $recipient) ? 'On your do-not-email list' : null)

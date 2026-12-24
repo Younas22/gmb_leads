@@ -6,6 +6,8 @@ use App\Http\Controllers\Controller;
 use App\Models\LeadFolderSend;
 use App\Models\ResendIntegration;
 use App\Models\ResendSender;
+use App\Services\EmailTracking\FollowUpBulkWriter;
+use App\Services\EmailTracking\FollowUpDraftService;
 use App\Services\Outreach\FolderSendService;
 use App\Services\Outreach\FollowUpCampaignService;
 use Illuminate\Http\Request;
@@ -17,8 +19,12 @@ use Illuminate\Validation\Rule;
  */
 class FollowUpCampaignController extends Controller
 {
-    public function __construct(private readonly FollowUpCampaignService $campaigns, private readonly FolderSendService $sends)
-    {
+    public function __construct(
+        private readonly FollowUpCampaignService $campaigns,
+        private readonly FolderSendService $sends,
+        private readonly FollowUpBulkWriter $writer,
+        private readonly FollowUpDraftService $drafts,
+    ) {
     }
 
     public function create(Request $request)
@@ -40,6 +46,9 @@ class FollowUpCampaignController extends Controller
 
         return view('user.email-follow-ups.campaign', [
             'rows' => $this->campaigns->plan($user, $scope, $provider, $message, $senderId),
+            'aiReason' => $this->drafts->aiUnavailableReason($user),
+            'aiCapacity' => $this->writer->capacity($user),
+            'aiWaiting' => $this->writer->waiting($user),
             'scope' => $scope,
             'message' => $message,
             'provider' => $provider,
@@ -49,6 +58,48 @@ class FollowUpCampaignController extends Controller
             'problems' => $this->sends->providerProblems($user, $provider, $senderId),
             'leadOutreach' => $provider === 'resend' && (bool) ResendIntegration::forSender($senders->firstWhere('id', $senderId), $user->getAccountOwner())?->allowsLeadOutreach(),
         ]);
+    }
+
+    /** Bulk "Write with AI" for the selected reminders. Drafts only: they come back here for review. */
+    public function aiWrite(Request $request)
+    {
+        $user = $request->user();
+        $data = $request->validate([
+            'follow_ups' => ['required', 'array', 'min:1', 'max:' . FolderSendService::MAX_LEADS],
+            'follow_ups.*' => ['integer', 'distinct'],
+            'scope' => ['nullable', Rule::in(array_keys(FollowUpCampaignService::SCOPES))],
+            'provider' => ['required', Rule::in(array_keys($this->sends->providers($user)))],
+            'sender_id' => ['nullable', 'integer'],
+        ], ['follow_ups.required' => 'Select at least one follow-up.']);
+        $senderId = isset($data['sender_id']) ? (int) $data['sender_id'] : null;
+        $back = redirect()->route('user.email-follow-ups.campaign', array_filter(['scope' => $data['scope'] ?? null, 'provider' => $data['provider'], 'sender_id' => $senderId]));
+
+        if ($reason = $this->drafts->aiUnavailableReason($user)) {
+            return $back->withErrors(['ai' => $reason]);
+        }
+        // Only reminders that can really be sent are worth an AI email
+        $rows = $this->campaigns->plan($user, 'all', $data['provider'], FollowUpCampaignService::MESSAGE_TEMPLATE, $senderId, array_map('intval', $data['follow_ups']));
+        $result = $this->writer->queue($user, array_column(array_filter($rows, fn ($r) => $r['ready']), 'follow_up'));
+
+        if ($result['left']) {
+            $back->withErrors(['ai' => "{$result['left']} follow-up(s) were not added: your monthly AI emails or the AI queue limit is reached. They use the template unless AI writes them later."]);
+        }
+
+        return $result['queued']
+            ? $back->with('success', "AI is writing {$result['queued']} follow-up email(s). You can leave this page; come back to review and send them.")
+            : ($result['left'] ? $back : $back->with('success', 'Nothing to write: these follow-ups already have their own email.'));
+    }
+
+    public function aiStop(Request $request)
+    {
+        $n = $this->writer->stop($request->user());
+
+        return back()->with('success', "Stopped. {$n} follow-up(s) left the AI queue; emails already written are kept.");
+    }
+
+    public function aiStatus(Request $request)
+    {
+        return response()->json(['waiting' => $this->writer->waiting($request->user())]);
     }
 
     public function store(Request $request)

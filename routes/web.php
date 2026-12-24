@@ -440,6 +440,9 @@ Route::middleware(['web', 'auth'])->group(function () {
                         $fc = App\Http\Controllers\EmailTracking\FollowUpCampaignController::class;
                         Route::get('/campaign', [$fc, 'create'])->name('campaign');
                         Route::post('/campaign', [$fc, 'store'])->middleware('throttle:email-send')->name('campaign.store');
+                        Route::post('/campaign/ai-write', [$fc, 'aiWrite'])->middleware('throttle:ai-outreach-write')->name('campaign.ai-write');
+                        Route::post('/campaign/ai-stop', [$fc, 'aiStop'])->name('campaign.ai-stop');
+                        Route::get('/campaign/ai-status', [$fc, 'aiStatus'])->middleware('throttle:ai-outreach-read')->name('campaign.ai-status');
 
                         // "Send follow-up": write it (AI or template), approve, then send via Gmail / Resend
                         $fd = App\Http\Controllers\EmailTracking\FollowUpDraftController::class;

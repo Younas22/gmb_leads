@@ -6,7 +6,6 @@ use App\Http\Controllers\Controller;
 use App\Models\AiEmailDraft;
 use App\Models\EmailFollowUp;
 use App\Models\OutboundEmail;
-use App\Services\Ai\AiService;
 use App\Services\Ai\Exceptions\AiNotConfiguredException;
 use App\Services\Ai\Exceptions\AiQuotaExceededException;
 use App\Services\Ai\Exceptions\AiException;
@@ -55,7 +54,7 @@ class FollowUpDraftController extends Controller
             'draft' => $draft,
             'previous' => $previous,
             'previousBody' => FollowUpDraftService::previousBody($previous),
-            'aiReason' => $this->aiUnavailableReason($request),
+            'aiReason' => $this->drafts->aiUnavailableReason($request->user()),
             'canSend' => PlanFeatures::enabled($user, 'gmail_sending_enabled') || PlanFeatures::enabled($user, 'resend_single_sending_enabled'),
             'outbound' => $outbound,
             'sendPreview' => $sendPreview,
@@ -77,7 +76,7 @@ class FollowUpDraftController extends Controller
             return redirect()->route('user.email-follow-ups.compose', $item->id)->with('success', 'Follow-up email ready from the template. Edit it if you like, then approve and send.');
         }
 
-        if ($reason = $this->aiUnavailableReason($request)) {
+        if ($reason = $this->drafts->aiUnavailableReason($request->user())) {
             return redirect()->route('user.email-follow-ups.compose', $item->id)->with('error', $reason);
         }
 
@@ -119,18 +118,6 @@ class FollowUpDraftController extends Controller
         ])->save();
 
         return redirect()->route('user.email-follow-ups.compose', $item->id)->with('success', 'Saved and approved. Now choose how to send it below.');
-    }
-
-    private function aiUnavailableReason(Request $request): ?string
-    {
-        if (!PlanFeatures::enabled($request->user(), 'ai_sales_profile_enabled')) {
-            return 'AI writing needs the AI Outreach add-on. Use the template, or add AI Outreach on the Subscription page.';
-        }
-        if (!app(AiService::class)->isAvailable()) {
-            return 'AI writing is not available right now. Please use the template.';
-        }
-
-        return null;
     }
 
     private function find(Request $request, int $id): EmailFollowUp

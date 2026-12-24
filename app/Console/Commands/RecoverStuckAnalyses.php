@@ -3,6 +3,7 @@
 namespace App\Console\Commands;
 
 use App\Models\AiLeadAnalysis;
+use App\Models\EmailFollowUp;
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\DB;
 
@@ -25,7 +26,7 @@ class RecoverStuckAnalyses extends Command
         $minutes = (int) ($this->option('minutes') ?? config('ai.analysis.stuck_after_minutes', 30));
         $cutoff = now()->subMinutes(max(1, $minutes));
 
-        $queuedIds = $this->queuedAnalysisIds();
+        $queuedIds = $this->queuedIds('analysisId');
         $closed = 0;
 
         AiLeadAnalysis::whereIn('status', AiLeadAnalysis::OPEN_STATUSES)
@@ -41,13 +42,18 @@ class RecoverStuckAnalyses extends Command
                 }
             });
 
+        // Bulk follow-up writing: same safety net
+        $closed += EmailFollowUp::where('ai_status', EmailFollowUp::AI_QUEUED)->where('updated_at', '<', $cutoff)
+            ->whereNotIn('id', $this->queuedIds('followUpId'))
+            ->update(['ai_status' => EmailFollowUp::AI_FAILED, 'ai_error' => 'Background processing was interrupted. Please try again.', 'updated_at' => now()]);
+
         $this->info("Closed {$closed} stuck analysis item(s).");
 
         return self::SUCCESS;
     }
 
-    /** @return list<int> analysis ids that still have a job in the AI queue */
-    private function queuedAnalysisIds(): array
+    /** @return list<int> ids (public int property $property of the job) that still have a job in the AI queue */
+    private function queuedIds(string $property): array
     {
         $connection = config('ai.analysis.connection', 'ai_database');
         if (config("queue.connections.{$connection}.driver") !== 'database') {
@@ -58,12 +64,12 @@ class RecoverStuckAnalyses extends Command
         DB::table(config("queue.connections.{$connection}.table", 'jobs'))
             ->where('queue', config('ai.analysis.queue', 'ai'))
             ->orderBy('id')
-            ->chunk(500, function ($jobs) use (&$ids) {
+            ->chunk(500, function ($jobs) use (&$ids, $property) {
                 foreach ($jobs as $job) {
                     $payload = json_decode($job->payload, true);
                     $command = $payload['data']['command'] ?? '';
-                    // Serialized job object: analysisId is a public int property
-                    if (preg_match('/analysisId";i:(\d+);/', $command, $m)) {
+                    // Serialized job object
+                    if (preg_match('/' . $property . '";i:(\d+);/', $command, $m)) {
                         $ids[] = (int) $m[1];
                     }
                 }

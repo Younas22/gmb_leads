@@ -10,6 +10,7 @@
     $isCustom = $message === \App\Services\Outreach\FolderSendService::MESSAGE_CUSTOM;
     $picked = old('follow_ups');
     $startMode = old('start_mode', 'now');
+    $toWrite = $isCustom ? 0 : count(array_filter($ready, fn ($r) => \App\Services\EmailTracking\FollowUpBulkWriter::needsWriting($r['draft'])));
     $canStart = $ready !== [] && $problems === [];
 @endphp
 <div class="cnm-ui ui-page ui-stack !max-w-[1040px]">
@@ -24,6 +25,7 @@
         </div>
     </div>
 
+    @if(session('success'))<div class="bg-green-50 border border-green-200 text-green-800 rounded-xl px-4 py-3 text-sm" role="status">{{ session('success') }}</div>@endif
     @if($errors->any())
         <div class="bg-red-50 border border-red-200 rounded-xl px-4 py-3 text-sm text-red-700" role="alert"><ul class="list-disc list-inside">@foreach($errors->all() as $e)<li>{{ $e }}</li>@endforeach</ul></div>
     @endif
@@ -68,7 +70,14 @@
         </div>
     @endif
 
-    <form method="POST" action="{{ route('user.email-follow-ups.campaign.store') }}" id="fuCampaign" class="ui-stack" onsubmit="this.querySelector('[data-start]').disabled = true;">
+    @if($aiWaiting > 0)
+        <div class="ui-card p-4 flex flex-wrap items-center justify-between gap-2 text-[12.5px]" data-testid="ai-progress" data-ai-status="{{ route('user.email-follow-ups.campaign.ai-status') }}">
+            <span role="status"><i class="fas fa-spinner fa-spin text-orange-500"></i> AI is writing: <strong data-ai-left>{{ $aiWaiting }}</strong> left. You can leave this page; it reloads when everything is ready.</span>
+            <form method="POST" action="{{ route('user.email-follow-ups.campaign.ai-stop') }}">@csrf<button class="ui-btn-light ui-sm"><i class="fas fa-stop"></i> Stop AI</button></form>
+        </div>
+    @endif
+
+    <form method="POST" action="{{ route('user.email-follow-ups.campaign.store') }}" id="fuCampaign" class="ui-stack" onsubmit="setTimeout(() => this.querySelectorAll('button[type=submit]').forEach(b => b.disabled = true));">
         @csrf
         <input type="hidden" name="scope" value="{{ $scope }}">
         <input type="hidden" name="message" value="{{ $message }}">
@@ -81,25 +90,38 @@
                 <h2 class="ui-card-t"><i class="fas fa-list-check"></i> {{ count($ready) }} ready · {{ count($skipped) }} skipped</h2>
                 @if($ready)<label class="flex items-center gap-2 text-[12.5px]"><input type="checkbox" id="fuAll"> Select all</label>@endif
             </div>
+            @if($toWrite > 0)
+                <div class="px-4 py-2.5 border-b border-slate-100 flex flex-wrap items-center gap-2 text-[12.5px]" data-testid="bulk-ai">
+                    @if($aiReason)
+                        <span class="text-slate-500">{{ $aiReason }}</span>
+                    @elseif($aiCapacity < 1)
+                        <span class="text-slate-500">{{ $aiWaiting ? 'Wait for the AI to finish before adding more.' : 'Your AI emails for this month are used up. The template is used instead.' }}</span>
+                    @else
+                        <button type="submit" formaction="{{ route('user.email-follow-ups.campaign.ai-write') }}" formnovalidate class="ui-btn ui-sm" data-ai-write><i class="fas fa-wand-magic-sparkles"></i> Write with AI (<span data-ai-count>{{ $toWrite }}</span>)</button>
+                        <span class="text-[11.5px] text-slate-500">A personal follow-up for each selected lead that still has the template. Uses 1 AI email per lead ({{ $aiCapacity }} can be added now). Nothing is sent; you review them here first.</span>
+                    @endif
+                </div>
+            @endif
             <ul class="divide-y divide-slate-100 text-[12.5px] max-h-[32rem] overflow-y-auto">
                 @forelse(array_merge($ready, $skipped) as $r)
                     @php $f = $r['follow_up']; @endphp
                     <li class="px-4 py-2.5 flex items-start gap-3 {{ $r['ready'] ? '' : 'bg-slate-50 text-slate-500' }}">
-                        <input type="checkbox" class="mt-0.5" aria-label="Include {{ $f->lead?->name ?? $f->contact?->displayName() }}" @if($r['ready']) name="follow_ups[]" value="{{ $f->id }}" data-pick @checked($picked === null || in_array($f->id, (array) $picked)) @else disabled @endif>
+                        <input type="checkbox" class="mt-0.5" aria-label="Include {{ $f->lead?->name ?? $f->contact?->displayName() }}" @if($r['ready']) name="follow_ups[]" value="{{ $f->id }}" data-pick @if(\App\Services\EmailTracking\FollowUpBulkWriter::needsWriting($r['draft'])) data-needs-ai @endif @checked($picked === null || in_array($f->id, (array) $picked)) @else disabled @endif>
                         <div class="min-w-0 flex-1">
                             <span class="font-medium {{ $r['ready'] ? 'text-gray-900' : '' }}">{{ $f->lead?->name ?? $f->contact?->displayName() ?? 'Lead' }}</span>
                             <span class="text-slate-500 break-all">· {{ $r['recipient'] ?: 'no email' }}</span>
                             <span class="{{ $f->isOverdue() ? 'text-red-600' : 'text-slate-500' }}">· due {{ $f->due_date->format('M j') }}</span>
                             @if(!$r['ready'])
-                                <div class="text-[11.5px]">Skip: {{ $r['reason'] }}</div>
+                                <div class="text-[11.5px]">{{ $r['reason'] === \App\Services\Outreach\FollowUpCampaignService::WRITING ? '' : 'Skip: ' }}{{ $r['reason'] }}</div>
                             @elseif($isCustom)
                                 <div class="text-[11.5px] text-slate-500">Your message below</div>
                             @else
                                 <details class="mt-0.5">
-                                    <summary class="cursor-pointer text-slate-700">{{ $r['subject'] }} <span class="ui-badge">{{ $r['draft'] ? 'Your written email' : 'Template' }}</span></summary>
+                                    <summary class="cursor-pointer text-slate-700">{{ $r['subject'] }} <span class="ui-badge">{{ match(true) { !$r['draft'] => 'Template', $r['draft']->user_edited => 'Your written email', $r['draft']->prompt_version === \App\Services\EmailTracking\FollowUpDraftService::VERSION_AI => 'Written by AI', default => 'Template' } }}</span></summary>
                                     <pre class="mt-2 whitespace-pre-wrap break-words font-sans text-xs text-gray-700 bg-slate-50 border border-slate-200 rounded-lg p-3">{{ $r['body'] }}</pre>
                                     <a href="{{ route('user.email-follow-ups.compose', $f->id) }}" class="ui-link text-[11.5px]">Edit or write with AI</a>
                                 </details>
+                                @if($f->ai_status === 'failed')<div class="text-[11.5px] text-red-600">AI could not write this one: {{ $f->ai_error }}</div>@endif
                             @endif
                         </div>
                     </li>
@@ -163,6 +185,12 @@
     function refresh() {
         const n = picks.filter(p => p.checked).length;
         if (all) { all.checked = n === picks.length; all.indeterminate = n > 0 && n < picks.length; }
+        const ai = form.querySelector('[data-ai-write]');
+        if (ai) {
+            const m = picks.filter(p => p.checked && p.hasAttribute('data-needs-ai')).length;
+            ai.disabled = m === 0;
+            ai.querySelector('[data-ai-count]').textContent = m;
+        }
         if (!start) return;
         start.disabled = n === 0;
         form.querySelector('[data-count]').textContent = n;
@@ -176,6 +204,20 @@
     all?.addEventListener('change', () => { picks.forEach(p => p.checked = all.checked); refresh(); });
     form.addEventListener('change', refresh);
     refresh();
+
+    // AI progress: update the count, reload once everything is written
+    const box = document.querySelector('[data-ai-status]');
+    if (box) {
+        const timer = setInterval(async () => {
+            try {
+                const r = await fetch(box.dataset.aiStatus, { headers: { Accept: 'application/json' } });
+                if (!r.ok) return;
+                const { waiting } = await r.json();
+                box.querySelector('[data-ai-left]').textContent = waiting;
+                if (waiting === 0) { clearInterval(timer); location.replace(location.href); }
+            } catch (e) { /* try again on the next tick */ }
+        }, 8000);
+    }
 })();
 </script>
 @endpush

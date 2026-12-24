@@ -2,6 +2,7 @@
 
 namespace Tests\Feature\EmailTracking;
 
+use App\Jobs\WriteFollowUpWithAi;
 use App\Models\AiEmailDraft;
 use App\Models\EmailFollowUp;
 use App\Models\EmailReplyRecord;
@@ -9,7 +10,9 @@ use App\Models\LeadFolderSend;
 use App\Models\LeadFolderSendItem;
 use App\Models\OutboundEmail;
 use App\Models\User;
+use App\Services\Ai\Exceptions\AiProviderException;
 use App\Services\EmailTracking\FollowUpDraftService;
+use Illuminate\Support\Facades\Queue;
 
 /** Follow-up campaign: many reminders reviewed once, then sent one per interval. */
 class FollowUpCampaignTest extends TrackingTestCase
@@ -21,9 +24,9 @@ class FollowUpCampaignTest extends TrackingTestCase
     }
 
     /** Two leads emailed 4 days ago, so both reminders are overdue. @return array{User, EmailFollowUp, EmailFollowUp} */
-    private function twoDue(): array
+    private function twoDue(array $features = []): array
     {
-        $user = $this->trackingSender();
+        $user = $this->trackingSender($features);
         $this->connect($user, ['token_expires_at' => now()->addMonth()]);
         $out = [$user];
         foreach (['Alpha Dental' => 'a@alpha.example', 'Beta Dental' => 'b@beta.example'] as $name => $address) {
@@ -100,8 +103,8 @@ class FollowUpCampaignTest extends TrackingTestCase
     {
         [$user, $a, $b] = $this->twoDue();
         $written = app(FollowUpDraftService::class)->template($user, $a);
-        $written->forceFill(['body' => 'My own words'])->save();
-        $this->actingAs($user)->get('/user/email-follow-ups/campaign')->assertOk()->assertSee('My own words')->assertSee('Your written email');
+        $written->forceFill(['body' => 'My own words', 'user_edited' => true])->save();
+        $this->actingAs($user)->get('/user/email-follow-ups/campaign')->assertOk()->assertSee('My own words');
 
         $this->start($user, [$a])->assertSessionHasNoErrors();
         $this->assertSame($written->id, LeadFolderSendItem::sole()->draft_id);
@@ -140,5 +143,79 @@ class FollowUpCampaignTest extends TrackingTestCase
         $this->actingAs($user)->post('/user/campaigns/folder-sends/' . LeadFolderSend::sole()->id . '/cancel')->assertSessionHas('success');
         $this->assertSame('open', $a->fresh()->status);
         $this->start($user, [$a])->assertSessionHasNoErrors();
+    }
+
+    private const AI_ANSWER = ['subject' => 'Re: A quick idea for your clinic', 'greeting' => 'Hi team,',
+        'body' => 'I wanted to check if you saw my note about family care bookings. If now is not a good time, just let me know.'];
+
+    private function aiWrite(User $user, array $followUps)
+    {
+        return $this->actingAs($user)->post('/user/email-follow-ups/campaign/ai-write', [
+            'follow_ups' => array_map(fn ($f) => $f->id, $followUps), 'provider' => 'gmail', 'scope' => 'all',
+        ]);
+    }
+
+    public function test_ai_writes_selected_follow_ups_in_bulk_and_keeps_written_ones(): void
+    {
+        [$user, $a, $b] = $this->twoDue(['ai_sales_profile_enabled' => '1']);
+        $this->fakeAi(fn () => json_encode(self::AI_ANSWER));
+        $this->actingAs($user)->get('/user/email-follow-ups/campaign')->assertOk()->assertSee('data-ai-write', false);
+
+        // One failure does not stop the others
+        $this->fakeAi(fn ($r, $n) => $n === 1 ? new AiProviderException(AiProviderException::REFUSAL) : json_encode(self::AI_ANSWER));
+        $this->aiWrite($user, [$a, $b])->assertSessionHasNoErrors()->assertSessionHas('success');
+        $this->assertSame(['failed', null], [$a->fresh()->ai_status, $b->fresh()->ai_status]);
+        $this->actingAs($user)->get('/user/email-follow-ups/campaign')->assertOk()->assertSee('Written by AI')->assertSee('AI could not write this one');
+        $this->assertSame(2, OutboundEmail::count(), 'Nothing is sent');
+
+        // Again: only the failed one is written, the finished one is not charged twice
+        $calls = count($this->aiRequests);
+        $this->fakeAi(fn () => json_encode(self::AI_ANSWER));
+        $this->aiWrite($user, [$a, $b])->assertSessionHasNoErrors();
+        $this->assertCount($calls + 1, $this->aiRequests);
+        $this->assertSame(2, AiEmailDraft::where('prompt_version', FollowUpDraftService::VERSION_AI)->count());
+
+        $this->start($user, [$a, $b])->assertSessionHasNoErrors();
+        $this->assertSame(2, AiEmailDraft::whereIn('id', LeadFolderSendItem::pluck('draft_id'))->where('prompt_version', FollowUpDraftService::VERSION_AI)->count());
+    }
+
+    public function test_waiting_follow_ups_cannot_be_sent_and_can_be_stopped(): void
+    {
+        [$user, $a, $b] = $this->twoDue(['ai_sales_profile_enabled' => '1']);
+        $this->fakeAi(fn () => json_encode(self::AI_ANSWER));
+        Queue::fake();
+        $this->aiWrite($user, [$a, $b]);
+        $this->aiWrite($user, [$a, $b]);
+        Queue::assertPushed(WriteFollowUpWithAi::class, 2);
+
+        $this->actingAs($user)->get('/user/email-follow-ups/campaign')->assertOk()->assertSee('data-testid="ai-progress"', false)->assertSee('AI is writing this email');
+        $this->actingAs($user)->getJson('/user/email-follow-ups/campaign/ai-status')->assertExactJson(['waiting' => 2]);
+        $this->start($user, [$a])->assertSessionHasErrors('follow_ups');
+
+        $this->actingAs($user)->post('/user/email-follow-ups/campaign/ai-stop')->assertSessionHas('success');
+        app()->call([new WriteFollowUpWithAi($a->id, $user->id), 'handle']);
+        $this->assertCount(0, $this->aiRequests, 'A stopped job does not call the AI');
+
+        // A job lost by the server does not stay "writing" forever
+        $this->aiWrite($user, [$a]);
+        $this->travel(2)->hours();
+        $this->artisan('ai:recover-stuck')->assertSuccessful();
+        $this->assertSame('failed', $a->fresh()->ai_status);
+    }
+
+    public function test_bulk_ai_respects_the_monthly_quota_the_add_on_and_other_accounts(): void
+    {
+        [$user, $a, $b] = $this->twoDue(['ai_sales_profile_enabled' => '1', 'ai_email_drafts_monthly' => '1']);
+        $this->fakeAi(fn () => json_encode(self::AI_ANSWER));
+        $other = $this->trackingSender(['ai_sales_profile_enabled' => '1']);
+        $this->aiWrite($other, [$a]);
+        $this->assertCount(0, $this->aiRequests);
+
+        $this->aiWrite($user, [$a, $b])->assertSessionHasErrors('ai');
+        $this->assertCount(1, $this->aiRequests);
+        $this->actingAs($user)->get('/user/email-follow-ups/campaign')->assertOk()->assertSee('used up')->assertDontSee('data-ai-write>', false);
+
+        $noAi = $this->trackingSender(['ai_sales_profile_enabled' => '0']);
+        $this->aiWrite($noAi, [$a])->assertSessionHasErrors('ai');
     }
 }

@@ -13,6 +13,10 @@ class EmailFollowUp extends Model
     public const COMPLETED = 'completed';
     public const CANCELLED = 'cancelled';
 
+    // Bulk "Write with AI" (null = nothing waiting)
+    public const AI_QUEUED = 'queued';
+    public const AI_FAILED = 'failed';
+
     protected $guarded = ['id'];
 
     protected $casts = ['due_date' => 'date', 'completed_at' => 'datetime'];
