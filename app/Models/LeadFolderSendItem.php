@@ -29,5 +29,6 @@ class LeadFolderSendItem extends Model
     public function send(): BelongsTo { return $this->belongsTo(LeadFolderSend::class, 'send_id'); }
     public function lead(): BelongsTo { return $this->belongsTo(SavedLead::class, 'saved_lead_id'); }
     public function draft(): BelongsTo { return $this->belongsTo(AiEmailDraft::class, 'draft_id'); }
+    public function followUp(): BelongsTo { return $this->belongsTo(EmailFollowUp::class, 'follow_up_id'); }
     public function email(): BelongsTo { return $this->belongsTo(OutboundEmail::class, 'outbound_email_id'); }
 }

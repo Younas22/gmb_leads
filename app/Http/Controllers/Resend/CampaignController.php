@@ -29,7 +29,7 @@ class CampaignController extends Controller
         return view('user.campaigns.index', [
             'campaigns' => EmailCampaign::ownedBy($owner)->with('sender:id,from_email', 'list:id,name')->latest('id')->paginate(20),
             'templates' => UserEmailTemplate::where('owner_user_id', $owner->id)->latest('id')->get(),
-            'folderSends' => \App\Models\LeadFolderSend::where('owner_user_id', $owner->id)->latest('id')->limit(10)->get(),
+            'folderSends' => \App\Models\LeadFolderSend::where('owner_user_id', $owner->id)->where('kind', \App\Models\LeadFolderSend::KIND_FOLDER)->latest('id')->limit(10)->get(),
         ]);
     }
 

@@ -134,7 +134,7 @@ Users send **approved** drafts one at a time from their own Gmail (OAuth scope `
 
 **Replies** are recorded manually (Email Analytics -> email -> Record reply). No Gmail read scope is requested; automatic reply detection is not available. "Not interested" adds the address to the do-not-email list and cancels open follow-ups; correcting the reply lifts that block. Lead statuses in My Leads and Lead Center move forward only and never overwrite Converted/Closed.
 
-**Follow-ups** are reminders only (nothing is sent). The earliest open one is mirrored to `saved_leads.follow_up_date` (source `email`); manual dates set elsewhere are not cleared. Unsubscribing or a "not interested" reply cancels them.
+**Follow-ups** are reminders (nothing is sent until the user confirms). A **follow-up campaign** (`/user/email-follow-ups/campaign`) sends many at once through the folder-send runner (`outreach:folder-sends`, `lead_folder_sends.kind = follow_up`); each reminder is checked again on its turn (closed, replied, do-not-email). The earliest open one is mirrored to `saved_leads.follow_up_date` (source `email`); manual dates set elsewhere are not cleared. Unsubscribing or a "not interested" reply cancels them.
 
 **Analytics** counts describe emails queued in the selected period. Reply rate = replies on accepted emails / accepted emails. Estimated click rate = tracked accepted emails with a probable-person click / tracked accepted emails. There is no open rate or delivery rate (no reliable data).
 

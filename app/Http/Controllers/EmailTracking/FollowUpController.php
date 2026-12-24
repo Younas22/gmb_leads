@@ -24,6 +24,9 @@ class FollowUpController extends Controller
         $base = EmailFollowUp::ownedBy($owner)->with(['lead:id,name,email', 'email:id,subject', 'createdBy:id,name']);
 
         return view('user.email-follow-ups.index', [
+            'canCampaign' => app(\App\Services\Outreach\FolderSendService::class)->providers($request->user()) !== [],
+            'inCampaign' => \App\Services\Outreach\FollowUpCampaignService::waitingIds($owner->id),
+            'campaigns' => \App\Models\LeadFolderSend::where('owner_user_id', $owner->id)->where('kind', \App\Models\LeadFolderSend::KIND_FOLLOW_UP)->latest('id')->limit(10)->get(),
             'overdue' => (clone $base)->open()->where('due_date', '<', $today)->orderBy('due_date')->limit(100)->get(),
             'upcoming' => (clone $base)->open()->where('due_date', '>=', $today)->orderBy('due_date')->paginate(25, ['*'], 'upcoming_page')->withQueryString(),
             'recent' => (clone $base)->whereIn('status', [EmailFollowUp::COMPLETED, EmailFollowUp::CANCELLED])->latest('updated_at')->limit(20)->with('completedBy:id,name')->get(),

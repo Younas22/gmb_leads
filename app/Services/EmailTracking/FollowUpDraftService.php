@@ -26,6 +26,7 @@ class FollowUpDraftService
     public const KIND = 'follow_up';
     public const VERSION_TEMPLATE = 'follow-up-template-v1';
     public const VERSION_AI = 'follow-up-ai-v1';
+    public const VERSION_CUSTOM = 'follow-up-custom-v1'; // one message for a whole follow-up campaign
 
     public function __construct(
         private readonly SalesProfileContext $profiles,
@@ -81,6 +82,20 @@ class FollowUpDraftService
     public function template(User $actor, EmailFollowUp $followUp): AiEmailDraft
     {
         $context = $this->profiles->forUser($actor);
+        $text = $this->templateText($followUp, $context);
+
+        return $this->store($actor, $followUp, $text['subject'], $text['body'], self::VERSION_TEMPLATE, $context, $this->previousEmail($followUp), null);
+    }
+
+    /** The user's own message from a follow-up campaign. The reminder's written draft, if any, is kept. */
+    public function customMessage(User $actor, EmailFollowUp $followUp, string $subject, string $body): AiEmailDraft
+    {
+        return $this->store($actor, $followUp, mb_substr($subject, 0, 200), $body, self::VERSION_CUSTOM, $this->profiles->forUser($actor), $this->previousEmail($followUp), 'user-written');
+    }
+
+    /** @return array{subject: string, body: string} the template text for this reminder (nothing is saved) */
+    public function templateText(EmailFollowUp $followUp, array $context): array
+    {
         $previous = $this->previousEmail($followUp);
         $lead = $followUp->lead;
         $name = trim((string) $lead?->name);
@@ -94,7 +109,7 @@ class FollowUpDraftService
             . 'If this is something that could help' . ($name !== '' ? " {$name}" : ' your business') . ", I would be happy to share more details or have a short call at a time that suits you. If now is not the right time, just let me know and I will not follow up again.\n\n"
             . EmailDraftWriter::signature($context);
 
-        return $this->store($actor, $followUp, mb_substr($subject, 0, 200), $body, self::VERSION_TEMPLATE, $context, $previous, null);
+        return ['subject' => mb_substr($subject, 0, 200), 'body' => $body];
     }
 
     /**
@@ -199,7 +214,7 @@ PROMPT;
     {
         return DB::transaction(function () use ($actor, $followUp, $subject, $body, $version, $context, $previous, $model) {
             // An earlier, unsent follow-up draft for this reminder is replaced
-            $old = $this->draftFor($followUp);
+            $old = $version === self::VERSION_CUSTOM ? null : $this->draftFor($followUp);
             if ($old && !OutboundEmail::where('draft_lock', (string) $old->id)->exists()) {
                 $old->forceFill(['review_status' => AiEmailDraft::REVIEW_DISCARDED])->save();
             }
@@ -219,7 +234,7 @@ PROMPT;
                 'evidence_snapshot' => ['kind' => self::KIND, 'follow_up_id' => $followUp->id, 'previous_email_id' => $previous?->id],
                 'model' => $model,
                 'prompt_version' => $version,
-                'user_edited' => false,
+                'user_edited' => $version === self::VERSION_CUSTOM,
             ])->save();
 
             return $draft;

@@ -1,11 +1,12 @@
 @extends('layouts.app')
 
-@section('title', 'Folder send')
+@section('title', $send->isFollowUp() ? 'Follow-up campaign' : 'Folder send')
 
 @section('content')
 <div class="p-4 lg:p-8 max-w-6xl mx-auto space-y-6">
     @if($errors->any())<div class="bg-red-50 border border-red-200 text-red-800 rounded-xl px-4 py-3 text-sm" role="alert">{{ $errors->first() }}</div>@endif
-    @if(($counts['skipped'] ?? 0) > $readySkipped)
+    @if($send->isFollowUp())<a href="{{ route('user.email-follow-ups.index') }}" class="text-sm text-orange-600 hover:underline"><i class="fas fa-arrow-left mr-1"></i> Follow-ups</a>@endif
+    @if(!$send->isFollowUp() && ($counts['skipped'] ?? 0) > $readySkipped)
         <div class="bg-blue-50 border border-blue-200 text-blue-800 rounded-xl px-4 py-3 text-sm">
             {{ ($counts['skipped'] ?? 0) - $readySkipped }} lead(s) are skipped (no AI email yet, no address, etc.). Leads you analyse later in AI Outreach, or add to the folder "{{ $send->folder_name }}", show up here; then use <strong>Start skipped</strong>.
         </div>
@@ -16,7 +17,7 @@
         <div>
             <h1 class="text-xl font-bold text-gray-900">{{ $send->folder_name }}</h1>
             <p class="text-sm text-gray-600 mt-1">
-                Each lead's own AI email through <strong>{{ \App\Models\LeadFolderSend::PROVIDERS[$send->provider] ?? $send->provider }}</strong>, one every {{ intdiv($send->interval_seconds, 60) }} minute(s).
+                {{ $send->isFollowUp() ? 'Follow-up emails' : "Each lead's own AI email" }} through <strong>{{ \App\Models\LeadFolderSend::PROVIDERS[$send->provider] ?? $send->provider }}</strong>, one every {{ intdiv($send->interval_seconds, 60) }} minute(s).
                 Status: <strong>{{ ucfirst($send->status) }}</strong>{{ $send->finished_at ? ' · ' . $send->finished_at->format('M j, H:i') : '' }}
             </p>
             @if($startsAt = $send->scheduledStart())
@@ -38,7 +39,7 @@
             </form>
         @endif
         @if($send->status === 'running')
-            <form method="POST" action="{{ route('user.folder-sends.cancel', $send->id) }}" onsubmit="return confirm('Stop this folder send? Emails not sent yet will be cancelled.');">@csrf
+            <form method="POST" action="{{ route('user.folder-sends.cancel', $send->id) }}" onsubmit="return confirm('Stop this {{ $send->isFollowUp() ? 'follow-up campaign' : 'folder send' }}? Emails not sent yet will be cancelled.');">@csrf
                 <button class="px-4 py-2 rounded-lg border border-red-300 text-red-700 hover:bg-red-50 text-sm font-medium"><i class="fas fa-stop mr-1"></i> Stop</button>
             </form>
         @endif
@@ -80,6 +81,7 @@
         </div>
         @if($items->hasPages())<div class="p-4 border-t border-gray-100">{{ $items->links() }}</div>@endif
     </section>
+    @if($send->isFollowUp())<p class="text-xs text-gray-500">Each reminder is checked again when its turn comes: leads that replied, or reminders you closed, are skipped. A reminder is marked done once its email is sent.</p>@endif
     <p class="text-xs text-gray-500">Emails are handed to the sending queue one at a time and usually leave within 1–2 minutes of their turn. Delivery details appear in Email Sending and Email Analytics.</p>
 </div>
 

@@ -84,21 +84,14 @@ class FolderSendController extends Controller
         $message = $data['message'] ?? FolderSendService::MESSAGE_AI;
         $custom = $message === FolderSendService::MESSAGE_CUSTOM ? ['subject' => trim($data['subject']), 'body' => trim($data['body'])] : null;
         $folder = $this->service->folder($user, (int) $data['folder_id']);
-        // "Schedule": the time is in the user's own timezone (sent by the browser)
-        $startAt = null;
-        if (($data['start_mode'] ?? 'now') === 'schedule') {
-            $startAt = \Illuminate\Support\Carbon::createFromFormat('Y-m-d\TH:i', $data['start_at'], $data['timezone'] ?? config('app.timezone'))->utc();
-        }
+        [$startAt, $startProblem] = FolderSendService::startTime($data);
         $back = redirect()->route('user.folder-sends.create', ['folder_id' => $folder->id, 'provider' => $data['provider'], 'sender_id' => $data['sender_id'] ?? null, 'message' => $message]);
 
         if ($problems = $this->service->providerProblems($user, $data['provider'], $data['sender_id'] ?? null)) {
             return $back->withErrors(['provider' => implode(' ', $problems)])->withInput();
         }
-        if ($startAt && $startAt->lt(now()->addMinutes(2))) {
-            return $back->withErrors(['start_at' => 'The start time is in the past. Pick a later time or choose "Start now".'])->withInput();
-        }
-        if ($startAt && $startAt->gt(now()->addDays(60))) {
-            return $back->withErrors(['start_at' => 'You can schedule up to 60 days ahead.'])->withInput();
+        if ($startProblem) {
+            return $back->withErrors(['start_at' => $startProblem])->withInput();
         }
         $ready = count(array_filter($this->service->plan($user, $folder, $data['provider'], $message), fn ($r) => $r['ready']));
         if ($ready !== (int) $data['expected_ready']) {
@@ -164,16 +157,7 @@ class FolderSendController extends Controller
     /** gmail / resend → label, only what this account can use. */
     private function providers(Request $request): array
     {
-        $user = $request->user();
-        $out = [];
-        if (PlanFeatures::enabled($user, 'gmail_sending_enabled')) {
-            $out['gmail'] = 'Gmail';
-        }
-        if (PlanFeatures::enabled($user, 'resend_single_sending_enabled') && ResendIntegration::forOwner($user->getAccountOwner())?->isUsable()) {
-            $out['resend'] = 'Resend';
-        }
-
-        return $out;
+        return $this->service->providers($request->user());
     }
 
     private function authorizeSending(Request $request): void

@@ -425,7 +425,7 @@ Route::middleware(['web', 'auth'])->group(function () {
                         Route::delete('/emails/{email}/reply', [$r, 'destroy'])->whereNumber('email')->name('reply.destroy');
                     });
 
-                // Follow-up reminders (Phase 4). Reminders only: nothing is sent automatically.
+                // Follow-up reminders (Phase 4). Nothing is sent until the user reviews and confirms it.
                 Route::prefix('email-follow-ups')->name('email-follow-ups.')
                     ->middleware('plan.feature:email_followups_enabled')
                     ->group(function () {
@@ -435,6 +435,11 @@ Route::middleware(['web', 'auth'])->group(function () {
                         Route::post('/', [$f, 'store'])->name('store');
                         Route::post('/{followUp}/complete', [$f, 'complete'])->whereNumber('followUp')->name('complete');
                         Route::post('/{followUp}/cancel', [$f, 'cancel'])->whereNumber('followUp')->name('cancel');
+
+                        // Follow-up campaign: many reminders at once, spaced out (progress: folder-sends.show)
+                        $fc = App\Http\Controllers\EmailTracking\FollowUpCampaignController::class;
+                        Route::get('/campaign', [$fc, 'create'])->name('campaign');
+                        Route::post('/campaign', [$fc, 'store'])->middleware('throttle:email-send')->name('campaign.store');
 
                         // "Send follow-up": write it (AI or template), approve, then send via Gmail / Resend
                         $fd = App\Http\Controllers\EmailTracking\FollowUpDraftController::class;

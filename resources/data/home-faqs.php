@@ -70,7 +70,7 @@ return function (array $ctx): array {
          'Yes. Give each lead a status (Pending, Contacted, Responded, Follow Up, Converted or Closed), group leads into folders, filter by location, rating, reviews and lead type, and keep notes and follow-up dates on every lead.'],
 
         ['Does ' . $site . ' support follow-up reminders?',
-         (($ctx['emailSoon'] ?? false) ? '<strong class="text-[#111827]">Coming soon.</strong> ' : '') . 'Yes, on plans that include follow-ups. Set a follow-up date on a lead or an email, and due and overdue follow-ups appear on your dashboard and the Follow-ups page. They are reminders only; nothing is sent automatically.'],
+         (($ctx['emailSoon'] ?? false) ? '<strong class="text-[#111827]">Coming soon.</strong> ' : '') . 'Yes, on plans that include follow-ups. Set a follow-up date on a lead or an email, and due and overdue follow-ups appear on your dashboard and the Follow-ups page. You can send them one by one or as a follow-up campaign; nothing is sent until you review and confirm it.'],
 
         ['Who is ' . $site . ' for?',
          'Anyone who sells to businesses: digital marketing and SEO agencies, freelancers, local SEO professionals, web designers, sales teams and service providers looking for B2B clients.'],

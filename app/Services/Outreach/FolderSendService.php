@@ -64,6 +64,38 @@ class FolderSendService
         return LeadFolder::where('user_id', $user->getAccountOwner()->id)->findOrFail($folderId);
     }
 
+    /** gmail / resend → label, only what this account can use. */
+    public function providers(User $user): array
+    {
+        $out = [];
+        if (PlanFeatures::enabled($user, 'gmail_sending_enabled')) {
+            $out['gmail'] = 'Gmail';
+        }
+        if (PlanFeatures::enabled($user, 'resend_single_sending_enabled') && ResendIntegration::forOwner($user->getAccountOwner())?->isUsable()) {
+            $out['resend'] = 'Resend';
+        }
+
+        return $out;
+    }
+
+    /**
+     * "Schedule for later": the time is in the user's own timezone (sent by the browser).
+     * @return array{0: ?\Illuminate\Support\Carbon, 1: ?string} start in UTC (null = now), problem
+     */
+    public static function startTime(array $data): array
+    {
+        if (($data['start_mode'] ?? 'now') !== 'schedule') {
+            return [null, null];
+        }
+        $startAt = \Illuminate\Support\Carbon::createFromFormat('Y-m-d\TH:i', $data['start_at'], $data['timezone'] ?? config('app.timezone'))->utc();
+
+        return [$startAt, match (true) {
+            $startAt->lt(now()->addMinutes(2)) => 'The start time is in the past. Pick a later time or choose "Start now".',
+            $startAt->gt(now()->addDays(60)) => 'You can schedule up to 60 days ahead.',
+            default => null,
+        }];
+    }
+
     /** Problems that stop the whole run for this provider (empty = ready). */
     public function providerProblems(User $user, string $provider, ?int $senderId): array
     {
@@ -140,6 +172,14 @@ class FolderSendService
         }
 
         return $rows;
+    }
+
+    /** May this address be emailed through the chosen Resend sender (opted in, or lead outreach is on)? */
+    public function resendAllowsRecipient(User $owner, ?int $senderId, string $recipient): bool
+    {
+        $sender = $senderId ? ResendSender::where('owner_user_id', $owner->id)->with('domain.integration')->find($senderId) : null;
+
+        return $this->resendAllows($owner, ResendIntegration::forSender($sender, $owner), $recipient);
     }
 
     private function resendAllows(User $owner, ?ResendIntegration $integration, string $recipient): bool
@@ -449,6 +489,13 @@ class FolderSendService
     {
         // Claim first so two workers can never send the same item
         if (!LeadFolderSendItem::whereKey($item->id)->where('status', LeadFolderSendItem::PENDING)->update(['status' => LeadFolderSendItem::QUEUED, 'processed_at' => now(), 'updated_at' => now()])) {
+            return;
+        }
+
+        // Follow-up campaign: the lead may have replied, or the reminder may be closed, since the start
+        if ($item->follow_up_id && ($reason = FollowUpCampaignService::blockedReason($item->followUp))) {
+            LeadFolderSendItem::whereKey($item->id)->update(['status' => LeadFolderSendItem::SKIPPED, 'reason' => $reason, 'updated_at' => now()]);
+
             return;
         }
 
