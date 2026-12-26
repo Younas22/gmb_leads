@@ -28,13 +28,13 @@ class FollowUpController extends Controller
 
         $today = today()->toDateString();
         $base = EmailFollowUp::ownedBy($owner)->with(['lead:id,name,email', 'contact', 'email:id,subject', 'completedBy:id,name']);
-        $list = function (string $state) use ($base, $people, $stage, $show, $today) {
+        $list = function (string $state) use ($base, $owner, $people, $stage, $show, $today) {
             if ($show && $show !== $state) {
                 return null;
             }
             $query = match ($state) {
-                FollowUpStages::READY => (clone $base)->active()->where('due_date', '<=', $today)->orderBy('due_date')->orderBy('id'),
-                FollowUpStages::UPCOMING => (clone $base)->active()->where('due_date', '>', $today)->orderBy('due_date')->orderBy('id'),
+                FollowUpStages::READY => (clone $base)->active($owner)->where('due_date', '<=', $today)->orderBy('due_date')->orderBy('id'),
+                FollowUpStages::UPCOMING => (clone $base)->active($owner)->where('due_date', '>', $today)->orderBy('due_date')->orderBy('id'),
                 FollowUpStages::DONE => (clone $base)->where('status', EmailFollowUp::COMPLETED)->latest('completed_at')->latest('id'),
             };
             if ($show) {
@@ -58,7 +58,7 @@ class FollowUpController extends Controller
             'ready' => $list(FollowUpStages::READY),
             'upcoming' => $list(FollowUpStages::UPCOMING),
             'done' => $list(FollowUpStages::DONE),
-            'hidden' => EmailFollowUp::ownedBy($owner)->open()->leadFinished()->count(),
+            'hidden' => count(EmailFollowUp::hiddenIds($owner->id)),
             'cancelled' => $show ? collect() : (clone $base)->where('status', EmailFollowUp::CANCELLED)->latest('updated_at')->limit(20)->get(),
         ]);
     }

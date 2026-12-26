@@ -43,17 +43,54 @@ class EmailFollowUp extends Model
         return $query->where('status', self::OPEN);
     }
 
-    /** The lead is converted, closed or not interested. */
-    public function scopeLeadFinished(Builder $query): Builder
+    /** This account's open reminders that still need a follow-up (see hiddenIds). */
+    public function scopeActive(Builder $query, User $owner): Builder
     {
-        return $query->whereIn('saved_lead_id', SavedLead::query()->finished()->select('saved_leads.id'));
+        return $query->ownedBy($owner)->open()->whereNotIn('id', self::hiddenIds($owner->id));
     }
 
-    /** Open reminders that still need a follow-up. A finished lead's reminder is only hidden, so it returns if the status is changed back. */
-    public function scopeActive(Builder $query): Builder
+    /**
+     * Open reminders that must not be followed up: the lead is converted, closed or not interested,
+     * or its address unsubscribed, bounced or is on the do-not-email list. They are only hidden, so
+     * they return when the status or the email address is corrected.
+     * @return list<int>
+     */
+    public static function hiddenIds(int $ownerId): array
     {
-        return $query->open()->where(fn ($q) => $q->whereNull('saved_lead_id')
-            ->orWhereNotIn('saved_lead_id', SavedLead::query()->finished()->select('saved_leads.id')));
+        $open = fn () => static::where('email_follow_ups.owner_user_id', $ownerId)->where('email_follow_ups.status', self::OPEN);
+        $hidden = $open()->whereIn('saved_lead_id', SavedLead::query()->finished()->select('saved_leads.id'))->pluck('id')->all();
+
+        $addresses = $open()->leftJoin('saved_leads as l', 'l.id', '=', 'email_follow_ups.saved_lead_id')
+            ->leftJoin('marketing_contacts as c', 'c.id', '=', 'email_follow_ups.marketing_contact_id')
+            ->toBase()->get(['email_follow_ups.id', 'l.email as lead_email', 'c.email as contact_email'])
+            ->mapWithKeys(fn ($r) => [(int) $r->id => EmailSuppression::normalize((string) ($r->lead_email ?? $r->contact_email))])
+            ->filter();
+        $blocked = self::blockedAddresses($ownerId, $addresses->unique()->values()->all());
+
+        return array_values(array_unique(array_merge(array_map('intval', $hidden), $addresses->filter(fn ($a) => isset($blocked[$a]))->keys()->all())));
+    }
+
+    /**
+     * Which of these addresses must not get a follow-up, and why.
+     * @param list<string> $addresses
+     * @return array<string, string> normalized address => reason
+     */
+    public static function blockedAddresses(int $ownerId, array $addresses): array
+    {
+        $out = [];
+        foreach (array_chunk(array_map([EmailSuppression::class, 'normalize'], $addresses), 500) as $chunk) {
+            // Includes temporary bounces, which are not on the do-not-email list
+            foreach (OutboundEmail::where('owner_user_id', $ownerId)->whereIn('to_email', $chunk)->whereNotNull('bounced_at')->distinct()->pluck('to_email') as $email) {
+                $out[EmailSuppression::normalize($email)] = 'Emails to this address bounced.';
+            }
+            foreach (EmailSuppression::where('owner_user_id', $ownerId)->whereIn('email_hash', array_map([EmailSuppression::class, 'hashFor'], $chunk))->get(['email', 'reason']) as $row) {
+                $out[EmailSuppression::normalize($row->email)] = $row->reason === EmailSuppression::REASON_BOUNCED
+                    ? 'Emails to this address bounced.'
+                    : 'This lead unsubscribed or is on your do-not-email list.';
+            }
+        }
+
+        return $out;
     }
 
     public function isOverdue(): bool

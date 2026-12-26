@@ -20,8 +20,8 @@ class FollowUpService
     public function blockedReason(SavedLead $lead): ?string
     {
         $ownerId = self::ownerIdOf($lead);
-        if ($lead->email && EmailSuppression::isSuppressed($ownerId, $lead->email)) {
-            return 'This lead unsubscribed or is on your do-not-email list.';
+        if ($lead->email && ($blocked = EmailFollowUp::blockedAddresses($ownerId, [$lead->email]))) {
+            return reset($blocked);
         }
         $negative = EmailReplyRecord::where('saved_lead_id', $lead->id)->where('reply_status', 'not_interested')->exists();
         if ($negative) {

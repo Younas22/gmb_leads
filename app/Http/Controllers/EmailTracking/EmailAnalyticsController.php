@@ -92,7 +92,7 @@ class EmailAnalyticsController extends Controller
             'trackingGaps' => \App\Services\EmailTracking\TrackingSetup::gaps($user),
             'autoReplies' => $this->detectsReplies($owner->id),
             'upcomingFollowUps' => PlanFeatures::enabled($user, 'email_followups_enabled')
-                ? EmailFollowUp::ownedBy($owner)->active()->where('due_date', '<=', today()->addDays(7)->toDateString())
+                ? EmailFollowUp::active($owner)->where('due_date', '<=', today()->addDays(7)->toDateString())
                     ->with('lead:id,name')->orderBy('due_date')->limit(8)->get()
                 : collect(),
         ]);

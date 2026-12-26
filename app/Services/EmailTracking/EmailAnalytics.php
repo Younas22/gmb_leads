@@ -165,7 +165,7 @@ class EmailAnalytics
     /** Open follow-ups right now (not limited to the period). */
     public function followUpCounts(User $owner, ?int $leadId = null): array
     {
-        $base = EmailFollowUp::ownedBy($owner)->active()->when($leadId, fn ($q) => $q->where('saved_lead_id', $leadId));
+        $base = EmailFollowUp::active($owner)->when($leadId, fn ($q) => $q->where('saved_lead_id', $leadId));
         $today = today()->toDateString();
 
         return [

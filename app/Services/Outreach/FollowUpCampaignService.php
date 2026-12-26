@@ -51,7 +51,7 @@ class FollowUpCampaignService
     public function plan(User $user, string $scope, string $provider, string $message, ?int $senderId = null, ?array $ids = null): array
     {
         $owner = $user->getAccountOwner();
-        $followUps = EmailFollowUp::ownedBy($owner)->active()
+        $followUps = EmailFollowUp::active($owner)
             ->when($scope === 'due', fn ($q) => $q->where('due_date', '<=', today()->toDateString()))
             ->when($ids !== null, fn ($q) => $q->whereIn('id', $ids))
             ->with(['lead', 'contact', 'email.draft'])
@@ -157,6 +157,9 @@ class FollowUpCampaignService
         }
         if ($followUp->lead?->isFinished()) {
             return 'This lead is converted, closed or not interested.';
+        }
+        if ($blocked = EmailFollowUp::blockedAddresses($followUp->owner_user_id, [(string) ($followUp->lead?->email ?? $followUp->contact?->email)])) {
+            return reset($blocked);
         }
         if (OutboundEmail::where('owner_user_id', $followUp->owner_user_id)->where('saved_lead_id', $followUp->saved_lead_id)
             ->whereIn('status', [OutboundEmail::STATUS_PENDING, OutboundEmail::STATUS_SENDING])->exists()) {

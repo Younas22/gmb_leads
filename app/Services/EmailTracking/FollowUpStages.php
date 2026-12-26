@@ -8,7 +8,7 @@ use App\Models\User;
 /**
  * Follow-up 1, 2, 3, 4+ of each lead, from its reminders: every completed reminder is one
  * follow-up done, and the next open reminder is the following one. Leads that are converted,
- * closed or not interested keep their history but never count as ready or upcoming.
+ * closed, not interested, unsubscribed or bounced keep their history but never count as ready or upcoming.
  */
 class FollowUpStages
 {
@@ -25,7 +25,7 @@ class FollowUpStages
      */
     public function people(User $owner): array
     {
-        $finished = EmailFollowUp::ownedBy($owner)->open()->leadFinished()->pluck('id')->flip();
+        $hidden = array_flip(EmailFollowUp::hiddenIds($owner->id));
         $people = [];
         $rows = EmailFollowUp::ownedBy($owner)->whereIn('status', [EmailFollowUp::OPEN, EmailFollowUp::COMPLETED])
             ->orderBy('completed_at')->orderBy('id')->toBase()
@@ -35,7 +35,7 @@ class FollowUpStages
             $people[$key] ??= ['lead_id' => $r->saved_lead_id ? (int) $r->saved_lead_id : null, 'done' => [], 'open' => []];
             if ($r->status === EmailFollowUp::COMPLETED) {
                 $people[$key]['done'][] = (int) $r->id;
-            } elseif (!isset($finished[$r->id])) {
+            } elseif (!isset($hidden[$r->id])) {
                 $people[$key]['open'][(int) $r->id] = substr((string) $r->due_date, 0, 10);
             }
         }

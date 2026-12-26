@@ -3,6 +3,7 @@
 namespace Tests\Feature\EmailTracking;
 
 use App\Models\EmailFollowUp;
+use App\Models\EmailSuppression;
 use App\Models\LeadCenterLead;
 use App\Models\LeadFolderSendItem;
 use App\Models\OutboundEmail;
@@ -11,6 +12,7 @@ use App\Models\User;
 use App\Services\EmailTracking\EmailAnalytics;
 use App\Services\EmailTracking\FollowUpService;
 use App\Services\EmailTracking\FollowUpStages;
+use App\Services\Outreach\FollowUpCampaignService;
 
 /** Follow-up 1-4 boxes (My Leads Auto + Follow-ups) and "no follow-ups for finished leads". */
 class FollowUpStagesTest extends TrackingTestCase
@@ -76,7 +78,7 @@ class FollowUpStagesTest extends TrackingTestCase
     {
         $user = $this->trackingSender();
         $lead = $this->lead($user, 'Alpha', 0, 0);
-        $ready = fn () => EmailFollowUp::ownedBy($user)->active()->count();
+        $ready = fn () => EmailFollowUp::active($user)->count();
         foreach (['converted', 'closed', 'not_interested'] as $status) {
             $lead->forceFill(['contact_status' => $status])->save();
             $this->assertSame(0, $ready(), $status);
@@ -115,5 +117,36 @@ class FollowUpStagesTest extends TrackingTestCase
         // An email to a finished lead does not start a new reminder
         $f->update(['status' => 'cancelled']);
         $this->assertNull(app(FollowUpService::class)->autoScheduleAfterSend($email->fresh()));
+    }
+
+    public function test_unsubscribed_bounced_and_do_not_email_addresses_leave_the_lists(): void
+    {
+        $user = $this->trackingSender();
+        $leads = [];
+        foreach (['Goodone', 'Unsub', 'Hardbounce', 'Softbounce', 'Manual'] as $name) {
+            $leads[$name] = $this->lead($user, $name, 0, 0);
+        }
+        $leads['Unsub']->update(['email' => ' UNSUB@lead.example']); // written differently on the lead
+        EmailSuppression::suppress($user->id, 'unsub@lead.example', EmailSuppression::REASON_UNSUBSCRIBED);
+        EmailSuppression::suppress($user->id, 'hardbounce@lead.example', EmailSuppression::REASON_BOUNCED);
+        EmailSuppression::suppress($user->id, 'manual@lead.example', EmailSuppression::REASON_MANUAL);
+        EmailSuppression::suppress($this->trackingSender()->id, 'goodone@lead.example', EmailSuppression::REASON_BOUNCED); // another account
+        // A temporary bounce is not on the do-not-email list
+        OutboundEmail::create(['owner_user_id' => $user->id, 'user_id' => $user->id, 'saved_lead_id' => $leads['Softbounce']->id, 'idempotency_key' => 'soft-1',
+            'from_email' => 'me@gmail.com', 'to_email' => 'softbounce@lead.example', 'subject' => 'Hello', 'body' => 'Body', 'status' => 'sent',
+            'link_tracking' => false, 'queued_at' => now(), 'sent_at' => now(), 'bounced_at' => now()]);
+
+        $this->assertSame(1, EmailFollowUp::active($user)->count());
+        $this->actingAs($user)->get('/user/email-follow-ups')->assertOk()->assertSee('Ready (1)')->assertSee('Goodone')
+            ->assertSee('4 reminder(s) hidden')->assertDontSee('Softbounce')->assertDontSee('Unsub');
+        $page = $this->get('/user/leads?mode=auto')->assertOk();
+        $this->assertSame(1, $page->viewData('followUpStages')[1]['ready']);
+        $this->get('/user/leads?email_status=bounced&mode=auto')->assertOk()->assertSee('Softbounce')->assertDontSee('Follow-up 1 ready');
+        $this->get('/user/email-follow-ups/campaign')->assertOk()->assertSee('Goodone')->assertDontSee('Softbounce');
+        $this->assertSame('Emails to this address bounced.', FollowUpCampaignService::blockedReason(EmailFollowUp::where('saved_lead_id', $leads['Softbounce']->id)->sole()));
+        $this->assertSame('Emails to this address bounced.', app(FollowUpService::class)->blockedReason($leads['Softbounce']));
+
+        $leads['Softbounce']->update(['email' => 'correct@lead.example']);
+        $this->assertSame(2, EmailFollowUp::active($user)->count(), 'A corrected address is followed up again');
     }
 }

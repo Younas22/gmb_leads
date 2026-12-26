@@ -30,6 +30,9 @@
     @if($isOpen && $lead?->isFinished())
         <div class="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-[13px] text-amber-900" role="status">This lead is converted, closed or not interested, so it does not need a follow-up.</div>
     @endif
+    @if($isOpen && ($blockedAddress = \App\Models\EmailFollowUp::blockedAddresses($followUp->owner_user_id, [(string) $lead?->email])))
+        <div class="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-[13px] text-amber-900" role="status">{{ reset($blockedAddress) }} It does not need a follow-up.</div>
+    @endif
     @if(!$isOpen)
         <div class="rounded-xl border border-slate-200 bg-slate-50 px-4 py-3 text-[13px] text-slate-700">This reminder is {{ $followUp->status === 'completed' ? 'done' : 'cancelled' }}.</div>
     @endif

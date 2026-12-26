@@ -24,7 +24,7 @@
         <p class="text-[12.5px] text-slate-600">Showing: Follow-up {{ $stage }} · {{ \App\Services\EmailTracking\FollowUpStages::STATES[$show] }}. <a href="{{ route('user.email-follow-ups.index') }}" class="ui-link">Show all</a></p>
     @endif
     @if($hidden > 0)
-        <p class="text-[12px] text-slate-500" data-testid="follow-ups-hidden">{{ $hidden }} reminder(s) hidden because the lead is converted, closed or not interested. They come back if you change the lead's status.</p>
+        <p class="text-[12px] text-slate-500" data-testid="follow-ups-hidden">{{ $hidden }} reminder(s) hidden because the lead is converted, closed or not interested, or its email address unsubscribed, bounced or is on your do-not-email list.</p>
     @endif
 
     @if($campaigns->isNotEmpty())

@@ -138,7 +138,7 @@
                     <a href="{{ route('user.email-follow-ups.index') }}" class="flex items-center px-3 py-2.5 text-sm text-gray-600 hover:bg-gray-100 rounded-xl font-medium transition-colors {{ request()->routeIs('user.email-follow-ups.*') ? 'text-orange-700 bg-orange-50 font-semibold' : '' }}">
                         <i class="fas fa-bell w-5 text-center mr-3"></i>
                         Follow-ups
-                        @php $dueFollowUps = \App\Models\EmailFollowUp::ownedBy(auth()->user()->getAccountOwner())->active()->where('due_date', '<=', today()->toDateString())->count(); @endphp
+                        @php $dueFollowUps = \App\Models\EmailFollowUp::active(auth()->user()->getAccountOwner())->where('due_date', '<=', today()->toDateString())->count(); @endphp
                         @if($dueFollowUps > 0)<span class="ml-auto text-[11px] font-semibold px-2 py-0.5 rounded-full bg-orange-500 text-white" title="Due today or overdue">{{ $dueFollowUps }}</span>@endif
                     </a>
                     @elseif($fuLock = $navLock('email_followups_enabled'))

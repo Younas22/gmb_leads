@@ -289,7 +289,7 @@
         <div class="mb-3">
             @include('user.email-follow-ups._stages', ['stages' => $followUpStages, 'activeStage' => $followUpFilter[0] ?? null, 'activeState' => $followUpFilter[1] ?? null,
                 'stageUrl' => fn ($n, $state) => route('user.leads', array_merge(request()->except(['email_status', 'follow_up', 'page']), ['mode' => 'auto', 'follow_up' => $n . '_' . $state]))])
-            <p class="mt-1 text-[11.5px] text-slate-500">Converted, closed and not interested leads are not counted as ready or upcoming. <a href="{{ route('user.email-follow-ups.index') }}" class="text-orange-600 hover:underline">Open Follow-ups</a> to send.</p>
+            <p class="mt-1 text-[11.5px] text-slate-500">Converted, closed, not interested, unsubscribed and bounced leads are not counted as ready or upcoming. <a href="{{ route('user.email-follow-ups.index') }}" class="text-orange-600 hover:underline">Open Follow-ups</a> to send.</p>
         </div>
     @endif
 
