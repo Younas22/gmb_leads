@@ -150,6 +150,7 @@
     .cnm-act:focus-visible { outline: 2px solid #f97316; outline-offset: 2px; }
     .cnm-act.is-view { background: #2563eb; } .cnm-act.is-view:hover { background: #1d4ed8; }
     .cnm-act.is-copy { background: #16a34a; } .cnm-act.is-copy:hover { background: #15803d; }
+    .cnm-act.is-activity { background: #ea580c; } .cnm-act.is-activity:hover { background: #c2410c; }
 
     /* Table */
     .cnm-table th { padding: 9px 12px; font-size: 12px; font-weight: 600; color: #111827; text-align: left; white-space: nowrap; }
@@ -755,7 +756,7 @@
                         @foreach($leads as $lead)
                             @php $aiState = $aiStates[$lead->id] ?? null; @endphp
                             <tr class="{{ $aiState === 'completed' ? 'bg-emerald-50/70 hover:bg-emerald-50' : ($aiState === 'open' ? 'bg-sky-50/60 hover:bg-sky-50' : 'hover:bg-slate-50') }} cursor-pointer lead-row transition-colors"
-                                data-lead-id="{{ $lead->id }}" data-ai-state="{{ $aiState }}">
+                                data-lead-id="{{ $lead->id }}" data-ai-state="{{ $aiState }}" data-lead-name="{{ $lead->name }}">
                                 <td class="w-12 {{ $aiState === 'completed' ? 'border-l-4 border-emerald-400' : ($aiState === 'open' ? 'border-l-4 border-sky-400' : '') }}">
                                     <input type="checkbox"
                                            class="w-4 h-4 rounded border-slate-300 accent-orange-500 lead-checkbox"
@@ -1065,6 +1066,11 @@
 
                                 <td class="w-24">
                                     <div class="flex items-center justify-center gap-1.5">
+                                        <button type="button" class="cnm-act is-activity" data-testid="lead-activity-button"
+                                                onclick="event.stopPropagation(); openLeadActivity({{ $lead->id }}, @js($lead->name))"
+                                                title="Lead activity" aria-label="Lead activity">
+                                            <i class="fas fa-clock-rotate-left"></i>
+                                        </button>
                                         <button class="cnm-act is-view view-btn"
                                                 onclick="event.stopPropagation(); openLeadDetails({{ $lead->id }})"
                                                 title="View lead details" aria-label="View lead details">
@@ -1135,6 +1141,7 @@
 
 
 @include('user.leads._import-modal')
+@include('user.leads._activity-modal')
 
 <!-- Lead Details Panel -->
 <div id="leadDetailsPanel" class="fixed inset-y-0 right-0 w-96 bg-white shadow-2xl transform translate-x-full transition-transform duration-300 ease-in-out z-50">

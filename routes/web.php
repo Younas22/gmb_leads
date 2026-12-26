@@ -199,6 +199,7 @@ Route::middleware(['web', 'auth'])->group(function () {
                 Route::post('/leads/import/preview', [App\Http\Controllers\LeadImportController::class, 'preview'])->middleware('throttle:20,1')->name('leads.import.preview');
                 Route::post('/leads/import', [App\Http\Controllers\LeadImportController::class, 'store'])->middleware('throttle:10,1')->name('leads.import');
                 Route::get('/leads/{id}', [LeadsController::class, 'show'])->name('leads.show');
+                Route::get('/leads/{id}/activity', [LeadsController::class, 'activity'])->whereNumber('id')->name('leads.activity');
                 Route::post('/leads/{id}/status', [LeadsController::class, 'updateStatus'])->name('leads.status');
                 Route::post('/leads/{id}/notes', [LeadsController::class, 'updateNotes'])->name('leads.notes');
                 Route::post('/leads/{id}/follow-up', [LeadsController::class, 'updateFollowUp'])->name('leads.follow-up');

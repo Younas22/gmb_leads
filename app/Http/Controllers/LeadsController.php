@@ -423,6 +423,15 @@ public function index(Request $request)
         ]);
     }
 
+    /** The activity popup of one lead (HTML). */
+    public function activity(\App\Services\LeadActivity $activity, $id)
+    {
+        $user = Auth::user();
+        $lead = SavedLead::whereIn('user_id', $this->getAllowedUserIds($user))->with('user:id,name')->findOrFail($id);
+
+        return view('user.leads._activity', ['activity' => $activity->for($user->getAccountOwner(), $lead)]);
+    }
+
     /**
      * Update lead status
      */
@@ -706,12 +715,11 @@ public function index(Request $request)
             SavedLead::where('user_id', $user->id)->whereIn('id', $leadIds)->delete();
             $message = 'Selected leads deleted successfully';
         } elseif ($action === 'update_status') {
-            SavedLead::where('user_id', $user->id)
-                    ->whereIn('id', $leadIds)
-                    ->update([
-                        'contact_status' => $request->status,
-                        'is_contacted' => $request->status !== 'not_contacted'
-                    ]);
+            // One by one, so each change is kept in the lead's activity
+            $leads->each(fn (SavedLead $lead) => $lead->update([
+                'contact_status' => $request->status,
+                'is_contacted' => $request->status !== 'not_contacted'
+            ]));
             $message = 'Lead statuses updated successfully';
         }
         

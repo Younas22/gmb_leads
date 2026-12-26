@@ -67,6 +67,19 @@ class SavedLead extends Model
         'updated_at' => 'datetime'
     ];
 
+    protected static function booted(): void
+    {
+        // Status history for the lead activity popup. It must never stop the status itself from being saved.
+        static::updated(function (self $lead) {
+            if ($lead->wasChanged('contact_status') && $lead->contact_status) {
+                rescue(fn () => LeadStatusChange::create([
+                    'saved_lead_id' => $lead->id, 'user_id' => auth()->id(),
+                    'from_status' => $lead->getOriginal('contact_status'), 'to_status' => $lead->contact_status,
+                ]));
+            }
+        });
+    }
+
     /** Converted, closed or not interested, here or in the same account's Lead Center. */
     public function scopeFinished(Builder $query): Builder
     {
