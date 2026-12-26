@@ -230,7 +230,7 @@ class AnalyticsAndAccessTest extends TrackingTestCase
             ->assertSeeInOrder(['<main', 'data-testid="dashboard-follow-ups"', 'due today', '>1</strong>', 'overdue', 'View follow-ups', '</main>'], false);
 
         $page = $this->actingAs($user)->get('/user/email-follow-ups')->assertOk();
-        $page->assertSee('Overdue (1)')->assertSee('Upcoming (2)');
+        $page->assertSee('Ready (2)')->assertSee('overdue, ')->assertSee('Upcoming (1)');
 
         $s = app(EmailAnalytics::class)->summary($user, $this->filters());
         $this->assertSame(['overdue' => 1, 'today' => 1, 'next_7_days' => 1], $s['follow_ups']);

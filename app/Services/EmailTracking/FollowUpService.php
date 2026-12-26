@@ -27,6 +27,9 @@ class FollowUpService
         if ($negative) {
             return 'This lead replied that they are not interested.';
         }
+        if ($lead->isFinished()) {
+            return 'This lead is converted, closed or not interested.';
+        }
 
         return null;
     }

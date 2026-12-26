@@ -31,7 +31,7 @@ class ReplyService
     /**
      * Create or correct the reply record for an email.
      *
-     * @return array{reply: ?EmailReplyRecord, problem: ?string}
+     * @return array{reply: ?EmailReplyRecord, problem: ?string, follow_up_problem?: ?string} follow_up_problem = reply saved, reminder not
      */
     public function record(User $user, OutboundEmail $email, string $status, Carbon $receivedAt, ?string $notes, ?Carbon $followUpDue = null): array
     {
@@ -82,6 +82,7 @@ class ReplyService
 
         $lead = $email->lead;
         LeadSync::applyReply($lead, $status);
+        $scheduled = null;
 
         if ($status === 'not_interested') {
             // Respect the answer: no further outreach to this address
@@ -90,13 +91,13 @@ class ReplyService
         } elseif ($status === 'converted') {
             $this->followUps->cancelAllForEmailRecipient($user, $email, 'converted');
         } elseif ($followUpDue && $lead) {
-            $this->followUps->schedule($user, $lead, $followUpDue, $notes, $email);
+            $scheduled = $this->followUps->schedule($user, $lead, $followUpDue, $notes, $email);
         } elseif ($followUpDue && $email->contact) {
             // Phase 5: Resend contacts that are not saved leads
-            $this->followUps->scheduleForContact($user, $email->contact, $followUpDue, $notes, $email);
+            $scheduled = $this->followUps->scheduleForContact($user, $email->contact, $followUpDue, $notes, $email);
         }
 
-        return ['reply' => $reply, 'problem' => null];
+        return ['reply' => $reply, 'problem' => null, 'follow_up_problem' => $scheduled['problem'] ?? null];
     }
 
     /**

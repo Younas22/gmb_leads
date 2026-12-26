@@ -43,6 +43,19 @@ class EmailFollowUp extends Model
         return $query->where('status', self::OPEN);
     }
 
+    /** The lead is converted, closed or not interested. */
+    public function scopeLeadFinished(Builder $query): Builder
+    {
+        return $query->whereIn('saved_lead_id', SavedLead::query()->finished()->select('saved_leads.id'));
+    }
+
+    /** Open reminders that still need a follow-up. A finished lead's reminder is only hidden, so it returns if the status is changed back. */
+    public function scopeActive(Builder $query): Builder
+    {
+        return $query->open()->where(fn ($q) => $q->whereNull('saved_lead_id')
+            ->orWhereNotIn('saved_lead_id', SavedLead::query()->finished()->select('saved_leads.id')));
+    }
+
     public function isOverdue(): bool
     {
         return $this->status === self::OPEN && $this->due_date->lt(today());

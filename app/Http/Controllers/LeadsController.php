@@ -9,6 +9,7 @@ use App\Models\SavedLead;
 use App\Models\AdminApiKey;
 use App\Models\Country;
 use App\Models\LeadFolder;
+use App\Services\EmailTracking\FollowUpStages;
 use App\Http\Controllers\Concerns\ResolvesLeadCenterOwner;
 use Carbon\Carbon;
 use App\Exports\LeadsExport;
@@ -177,14 +178,31 @@ public function index(Request $request)
     // Auto mode: email response of every lead matching the filters (for the cards and the email filter)
     $emailStates = [];
     $emailStats = [];
+    $followUpPeople = [];  // lead id => its follow-ups
+    $followUpStages = [];  // the Follow-up 1-4 boxes; empty = not in the plan
+    $followUpFilter = null; // [stage, state] of the opened box
     if ($mode === 'auto') {
         $emailStatusService = app(\App\Services\EmailTracking\LeadEmailStatus::class);
-        $emailStates = $emailStatusService->forLeads($accountOwner->id, (clone $query)->pluck('id'));
+        $emailStates = $emailStatusService->forLeads($accountOwner->id, $matchingIds = (clone $query)->pluck('id'));
         $emailStats = \App\Services\EmailTracking\LeadEmailStatus::counts($emailStates, $stats['total']);
         if ($emailStatus === 'not_emailed') {
             $query->whereNotIn('id', array_keys($emailStates) ?: [0]);
         } elseif ($emailStatus !== '') {
             $query->whereIn('id', array_keys(array_filter($emailStates, fn ($r) => $r['state'] === $emailStatus)) ?: [0]);
+        }
+
+        if (\App\Services\PlanFeatures::enabled($user, 'email_followups_enabled')) {
+            $matching = $matchingIds->flip();
+            foreach (app(FollowUpStages::class)->people($accountOwner) as $person) {
+                if ($person['lead_id'] && isset($matching[$person['lead_id']])) {
+                    $followUpPeople[$person['lead_id']] = $person;
+                }
+            }
+            $followUpStages = FollowUpStages::counts($followUpPeople);
+            if (preg_match('/^([1-' . FollowUpStages::MAX . '])_(' . implode('|', array_keys(FollowUpStages::STATES)) . ')$/', (string) $request->query('follow_up'), $m)) {
+                $followUpFilter = [(int) $m[1], $m[2]];
+                $query->whereIn('id', array_keys(array_filter($followUpPeople, fn ($p) => FollowUpStages::matches($p, ...$followUpFilter))) ?: [0]);
+            }
         }
     }
 
@@ -344,7 +362,8 @@ public function index(Request $request)
         'status', 'rating', 'lastReview', 'reviewsCount',
         'hasEmail', 'hasPhone', 'hasWebsite', 'selectedUserId', 'leadCategory', 'hasFollowUp',
         'folders', 'folderId', 'noFolderCount', 'importedOnly', 'importedCount', 'aiStates',
-        'mode', 'emailStatus', 'emailStates', 'emailStats'
+        'mode', 'emailStatus', 'emailStates', 'emailStats',
+        'followUpPeople', 'followUpStages', 'followUpFilter'
     ));
     
 }

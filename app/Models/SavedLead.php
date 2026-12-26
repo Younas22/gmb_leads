@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use Carbon\Carbon;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
@@ -13,6 +14,9 @@ class SavedLead extends Model
 
     /** found_via_api value of leads added from an uploaded sheet. */
     public const SOURCE_IMPORT = 'import';
+
+    /** No more follow-ups once a lead has one of these statuses. */
+    public const FINISHED_STATUSES = ['converted', 'closed', 'not_interested'];
 
     protected $fillable = [
         'user_id',
@@ -62,6 +66,24 @@ class SavedLead extends Model
         'created_at' => 'datetime',
         'updated_at' => 'datetime'
     ];
+
+    /** Converted, closed or not interested, here or in the same account's Lead Center. */
+    public function scopeFinished(Builder $query): Builder
+    {
+        return $query->where(fn ($q) => $q
+            ->whereIn('saved_leads.contact_status', self::FINISHED_STATUSES)
+            ->orWhereExists(fn ($c) => $c->selectRaw('1')->from('lead_center_leads as fc')
+                ->join('users as fcu', 'fcu.id', '=', 'fc.user_id')
+                ->join('users as flu', 'flu.id', '=', 'saved_leads.user_id')
+                ->whereColumn('fc.saved_lead_id', 'saved_leads.id')
+                ->whereRaw('COALESCE(fcu.company_id, fcu.id) = COALESCE(flu.company_id, flu.id)')
+                ->whereIn('fc.status', LeadCenterLead::OUTCOME_STATUSES)));
+    }
+
+    public function isFinished(): bool
+    {
+        return static::whereKey($this->id)->finished()->exists();
+    }
 
     public function user(): BelongsTo
     {

@@ -27,6 +27,9 @@
 
     @if(session('success'))<div class="rounded-xl border border-green-200 bg-green-50 px-4 py-3 text-[13px] text-green-800" role="status">{{ session('success') }}</div>@endif
     @if(session('error'))<div class="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-[13px] text-red-800" role="alert">{{ session('error') }}</div>@endif
+    @if($isOpen && $lead?->isFinished())
+        <div class="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-[13px] text-amber-900" role="status">This lead is converted, closed or not interested, so it does not need a follow-up.</div>
+    @endif
     @if(!$isOpen)
         <div class="rounded-xl border border-slate-200 bg-slate-50 px-4 py-3 text-[13px] text-slate-700">This reminder is {{ $followUp->status === 'completed' ? 'done' : 'cancelled' }}.</div>
     @endif

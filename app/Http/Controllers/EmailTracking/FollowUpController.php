@@ -7,29 +7,59 @@ use App\Models\EmailFollowUp;
 use App\Models\OutboundEmail;
 use App\Models\SavedLead;
 use App\Services\EmailTracking\FollowUpService;
+use App\Services\EmailTracking\FollowUpStages;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
 
-/** Follow-up reminders: overdue, upcoming, completed. Nothing is sent from here. */
+/** Follow-up reminders: ready, upcoming, done. Nothing is sent from here. */
 class FollowUpController extends Controller
 {
     public function __construct(private readonly FollowUpService $followUps)
     {
     }
 
-    public function index(Request $request)
+    public function index(Request $request, FollowUpStages $stages)
     {
         $owner = $request->user()->getAccountOwner();
+        $people = $stages->people($owner);
+        // ?stage=2&show=ready opens one number of the boxes; anything else shows everything
+        $stage = in_array((int) $request->query('stage'), range(1, FollowUpStages::MAX), true) ? (int) $request->query('stage') : null;
+        $show = $stage && array_key_exists((string) $request->query('show'), FollowUpStages::STATES) ? (string) $request->query('show') : null;
+
         $today = today()->toDateString();
-        $base = EmailFollowUp::ownedBy($owner)->with(['lead:id,name,email', 'email:id,subject', 'createdBy:id,name']);
+        $base = EmailFollowUp::ownedBy($owner)->with(['lead:id,name,email', 'contact', 'email:id,subject', 'completedBy:id,name']);
+        $list = function (string $state) use ($base, $people, $stage, $show, $today) {
+            if ($show && $show !== $state) {
+                return null;
+            }
+            $query = match ($state) {
+                FollowUpStages::READY => (clone $base)->active()->where('due_date', '<=', $today)->orderBy('due_date')->orderBy('id'),
+                FollowUpStages::UPCOMING => (clone $base)->active()->where('due_date', '>', $today)->orderBy('due_date')->orderBy('id'),
+                FollowUpStages::DONE => (clone $base)->where('status', EmailFollowUp::COMPLETED)->latest('completed_at')->latest('id'),
+            };
+            if ($show) {
+                $in = array_filter($people, fn ($p) => FollowUpStages::matches($p, $stage, $state));
+                $query->whereIn('id', $state === FollowUpStages::DONE
+                    ? array_values(array_map(fn ($p) => $p['done'][$stage - 1], $in))
+                    : array_merge([], ...array_values(array_map(fn ($p) => array_keys($p['open']), $in))));
+            }
+
+            return $query->paginate(25, ['*'], $state . '_page')->withQueryString();
+        };
 
         return view('user.email-follow-ups.index', [
             'canCampaign' => app(\App\Services\Outreach\FolderSendService::class)->providers($request->user()) !== [],
             'inCampaign' => \App\Services\Outreach\FollowUpCampaignService::waitingIds($owner->id),
             'campaigns' => \App\Models\LeadFolderSend::where('owner_user_id', $owner->id)->where('kind', \App\Models\LeadFolderSend::KIND_FOLLOW_UP)->latest('id')->limit(10)->get(),
-            'overdue' => (clone $base)->open()->where('due_date', '<', $today)->orderBy('due_date')->limit(100)->get(),
-            'upcoming' => (clone $base)->open()->where('due_date', '>=', $today)->orderBy('due_date')->paginate(25, ['*'], 'upcoming_page')->withQueryString(),
-            'recent' => (clone $base)->whereIn('status', [EmailFollowUp::COMPLETED, EmailFollowUp::CANCELLED])->latest('updated_at')->limit(20)->with('completedBy:id,name')->get(),
+            'stages' => FollowUpStages::counts($people),
+            'numbers' => FollowUpStages::numbers($people),
+            'stage' => $show ? $stage : null,
+            'show' => $show,
+            'ready' => $list(FollowUpStages::READY),
+            'upcoming' => $list(FollowUpStages::UPCOMING),
+            'done' => $list(FollowUpStages::DONE),
+            'hidden' => EmailFollowUp::ownedBy($owner)->open()->leadFinished()->count(),
+            'cancelled' => $show ? collect() : (clone $base)->where('status', EmailFollowUp::CANCELLED)->latest('updated_at')->limit(20)->get(),
         ]);
     }
 

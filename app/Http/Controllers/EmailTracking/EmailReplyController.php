@@ -46,6 +46,10 @@ class EmailReplyController extends Controller
             $message .= ' This address was added to your do-not-email list and open follow-ups were cancelled.';
         }
 
+        if (!empty($result['follow_up_problem'])) {
+            $message .= ' No follow-up reminder was set: ' . $result['follow_up_problem'];
+        }
+
         return back()->with('success', $message);
     }
 

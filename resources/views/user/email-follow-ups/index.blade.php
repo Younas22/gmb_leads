@@ -14,9 +14,18 @@
             </div>
         </div>
         @if($canCampaign)
-            <a href="{{ route('user.email-follow-ups.campaign', $overdue->isEmpty() ? ['scope' => 'all'] : []) }}" class="ui-btn" data-testid="follow-up-campaign"><i class="fas fa-paper-plane"></i> Follow-up campaign</a>
+            <a href="{{ route('user.email-follow-ups.campaign', array_sum(array_column($stages, 'ready')) === 0 ? ['scope' => 'all'] : []) }}" class="ui-btn" data-testid="follow-up-campaign"><i class="fas fa-paper-plane"></i> Follow-up campaign</a>
         @endif
     </div>
+
+    @include('user.email-follow-ups._stages', ['activeStage' => $stage, 'activeState' => $show,
+        'stageUrl' => fn ($n, $state) => route('user.email-follow-ups.index', ['stage' => $n, 'show' => $state])])
+    @if($show)
+        <p class="text-[12.5px] text-slate-600">Showing: Follow-up {{ $stage }} · {{ \App\Services\EmailTracking\FollowUpStages::STATES[$show] }}. <a href="{{ route('user.email-follow-ups.index') }}" class="ui-link">Show all</a></p>
+    @endif
+    @if($hidden > 0)
+        <p class="text-[12px] text-slate-500" data-testid="follow-ups-hidden">{{ $hidden }} reminder(s) hidden because the lead is converted, closed or not interested. They come back if you change the lead's status.</p>
+    @endif
 
     @if($campaigns->isNotEmpty())
         <section class="ui-card" data-testid="follow-up-campaigns">
@@ -33,9 +42,9 @@
         </section>
     @endif
 
-    @foreach([['Overdue', $overdue, 'text-red-600', 'No overdue follow-ups.', 'fa-triangle-exclamation'], ['Upcoming', $upcoming, 'text-gray-900', 'Nothing scheduled.', 'fa-calendar-day']] as [$title, $items, $color, $empty, $icon])
+    @foreach(array_filter([['Ready', $ready, 'No follow-ups are due now.', 'fa-bell'], ['Upcoming', $upcoming, 'Nothing scheduled.', 'fa-calendar-day']], fn ($s) => $s[1] !== null) as [$title, $items, $empty, $icon])
         <section class="ui-card" data-testid="follow-ups-{{ strtolower($title) }}">
-            <div class="ui-card-h"><h2 class="ui-card-t {{ $color }}"><i class="fas {{ $icon }} {{ $title === 'Overdue' ? '!text-red-500' : '' }}"></i>{{ $title }} ({{ $items instanceof \Illuminate\Pagination\LengthAwarePaginator ? $items->total() : $items->count() }})</h2></div>
+            <div class="ui-card-h"><h2 class="ui-card-t"><i class="fas {{ $icon }}"></i>{{ $title }} ({{ $items->total() }})</h2></div>
             <ul class="divide-y divide-slate-100">
                 @forelse($items as $f)
                     <li class="px-4 py-2.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-[12.5px]">
@@ -45,7 +54,8 @@
                             @else
                                 <span class="font-medium text-gray-900">{{ $f->contact?->displayName() ?? 'Contact' }}</span> <span class="text-[11.5px] text-slate-500">(contact)</span>
                             @endif
-                            <span class="{{ $f->isOverdue() ? 'text-red-600' : 'text-slate-500' }} ml-1">· {{ $f->due_date->format('D, M j, Y') }}</span>
+                            <span class="{{ $f->isOverdue() ? 'text-red-600' : 'text-slate-500' }} ml-1">· {{ $f->isOverdue() ? 'overdue, ' : '' }}{{ $f->due_date->isToday() ? 'today' : $f->due_date->format('D, M j, Y') }}</span>
+                            <span class="ui-badge ml-1">Follow-up {{ $numbers[$f->id] ?? 1 }}</span>
                             @isset($inCampaign[$f->id])<span class="ui-badge ml-1">In a campaign</span>@endisset
                             @if($f->email)<div class="text-[11.5px] text-slate-500 break-words">Re: {{ $f->email->subject }}</div>@endif
                             @if($f->notes)<div class="text-[11.5px] text-slate-600 mt-0.5 break-words">{{ $f->notes }}</div>@endif
@@ -67,22 +77,46 @@
                     <li class="px-4 py-5 text-center text-[12.5px] text-slate-500">{{ $empty }}</li>
                 @endforelse
             </ul>
-            @if($items instanceof \Illuminate\Pagination\LengthAwarePaginator && $items->hasPages())<div class="ui-card-f">{{ $items->links() }}</div>@endif
+            @if($items->hasPages())<div class="ui-card-f">{{ $items->links() }}</div>@endif
         </section>
     @endforeach
 
-    <section class="ui-card">
-        <div class="ui-card-h"><h2 class="ui-card-t"><i class="fas fa-circle-check"></i> Recently closed</h2></div>
-        <ul class="divide-y divide-slate-100">
-            @forelse($recent as $f)
-                <li class="px-4 py-2 text-[12.5px] flex flex-wrap justify-between gap-2">
-                    <span><span class="font-medium text-gray-900">{{ $f->lead?->name ?? 'Lead' }}</span> <span class="text-slate-500">· due {{ $f->due_date->format('M j') }}</span></span>
-                    <span class="text-[11.5px] text-slate-500">{{ $f->status === 'completed' ? 'Done' . ($f->completedBy ? ' by ' . $f->completedBy->name : '') : 'Cancelled' . ($f->cancel_reason && $f->cancel_reason !== 'user' ? ' (' . str_replace('_', ' ', $f->cancel_reason) . ')' : '') }} · {{ $f->updated_at->format('M j') }}</span>
-                </li>
-            @empty
-                <li class="px-4 py-4 text-center text-[12.5px] text-slate-500">Nothing yet.</li>
-            @endforelse
-        </ul>
-    </section>
+    @if($done !== null)
+        <section class="ui-card" data-testid="follow-ups-done">
+            <div class="ui-card-h"><h2 class="ui-card-t"><i class="fas fa-circle-check"></i> Done ({{ $done->total() }})</h2></div>
+            <ul class="divide-y divide-slate-100">
+                @forelse($done as $f)
+                    <li class="px-4 py-2 text-[12.5px] flex flex-wrap justify-between gap-2">
+                        <span class="min-w-0">
+                            @if($f->saved_lead_id)
+                                <a href="{{ route('user.email-analytics.lead', $f->saved_lead_id) }}" class="font-medium text-gray-900 hover:text-orange-600">{{ $f->lead?->name ?? 'Lead' }}</a>
+                            @else
+                                <span class="font-medium text-gray-900">{{ $f->contact?->displayName() ?? 'Contact' }}</span>
+                            @endif
+                            <span class="ui-badge ml-1">Follow-up {{ $numbers[$f->id] ?? 1 }}</span>
+                        </span>
+                        <span class="text-[11.5px] text-slate-500">Done{{ $f->completedBy ? ' by ' . $f->completedBy->name : '' }} · {{ ($f->completed_at ?? $f->updated_at)->format('M j, Y') }}</span>
+                    </li>
+                @empty
+                    <li class="px-4 py-4 text-center text-[12.5px] text-slate-500">No follow-ups done yet.</li>
+                @endforelse
+            </ul>
+            @if($done->hasPages())<div class="ui-card-f">{{ $done->links() }}</div>@endif
+        </section>
+    @endif
+
+    @if($cancelled->isNotEmpty())
+        <section class="ui-card" data-testid="follow-ups-cancelled">
+            <div class="ui-card-h"><h2 class="ui-card-t"><i class="fas fa-ban"></i> Recently cancelled</h2></div>
+            <ul class="divide-y divide-slate-100">
+                @foreach($cancelled as $f)
+                    <li class="px-4 py-2 text-[12.5px] flex flex-wrap justify-between gap-2">
+                        <span><span class="font-medium text-gray-900">{{ $f->lead?->name ?? $f->contact?->displayName() ?? 'Lead' }}</span> <span class="text-slate-500">· due {{ $f->due_date->format('M j') }}</span></span>
+                        <span class="text-[11.5px] text-slate-500">Cancelled{{ $f->cancel_reason && $f->cancel_reason !== 'user' ? ' (' . str_replace('_', ' ', $f->cancel_reason) . ')' : '' }} · {{ $f->updated_at->format('M j') }}</span>
+                    </li>
+                @endforeach
+            </ul>
+        </section>
+    @endif
 </div>
 @endsection

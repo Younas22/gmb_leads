@@ -196,7 +196,7 @@
             <h1 class="text-[18px] font-bold text-gray-900 tracking-tight">My Leads</h1>
             {{-- Manual: the statuses you set · Auto: email responses (sent, opened, clicked, replied…) --}}
             <div class="inline-flex rounded-lg border border-slate-200 bg-white p-0.5 text-[12px] font-semibold" role="group" aria-label="Lead status view" data-testid="leads-mode-switch">
-                <a href="{{ route('user.leads', array_merge(request()->except(['mode', 'email_status', 'page']), ['mode' => 'manual'])) }}"
+                <a href="{{ route('user.leads', array_merge(request()->except(['mode', 'email_status', 'follow_up', 'page']), ['mode' => 'manual'])) }}"
                    @if(($mode ?? 'manual') === 'manual') aria-current="true" @endif
                    class="px-3 py-1 rounded-md {{ ($mode ?? 'manual') === 'manual' ? 'bg-orange-500 text-white' : 'text-slate-600 hover:bg-slate-50' }}"
                    title="Statuses you set yourself (Pending, Contacted, Responded…)"><i class="fas fa-hand-pointer mr-1" aria-hidden="true"></i>Manual</a>
@@ -252,12 +252,12 @@
         if (($mode ?? 'manual') === 'auto') {
             // Auto: email responses (same evidence as Email Analytics)
             $statCards = [[
-                'href' => route('user.leads', array_merge(request()->except(['email_status', 'page']), ['email_status' => ''])),
-                'active' => ($emailStatus ?? '') === '', 'tint' => 'bg-orange-50 text-orange-600', 'icon' => 'fa-bookmark', 'label' => 'Total', 'value' => $stats['total'],
+                'href' => route('user.leads', array_merge(request()->except(['email_status', 'follow_up', 'page']), ['email_status' => ''])),
+                'active' => ($emailStatus ?? '') === '' && empty($followUpFilter), 'tint' => 'bg-orange-50 text-orange-600', 'icon' => 'fa-bookmark', 'label' => 'Total', 'value' => $stats['total'],
             ]];
             foreach (\App\Services\EmailTracking\LeadEmailStatus::STATES as $k => $st) {
                 $statCards[] = [
-                    'href' => route('user.leads', array_merge(request()->except(['email_status', 'page']), ['email_status' => $k])),
+                    'href' => route('user.leads', array_merge(request()->except(['email_status', 'follow_up', 'page']), ['email_status' => $k])),
                     'active' => ($emailStatus ?? '') === $k, 'tint' => $st['tint'], 'icon' => $st['icon'], 'label' => $st['label'], 'value' => $emailStats[$k] ?? 0,
                 ];
             }
@@ -284,6 +284,14 @@
         </a>
         @endforeach
     </div>
+
+    @if(!empty($followUpStages))
+        <div class="mb-3">
+            @include('user.email-follow-ups._stages', ['stages' => $followUpStages, 'activeStage' => $followUpFilter[0] ?? null, 'activeState' => $followUpFilter[1] ?? null,
+                'stageUrl' => fn ($n, $state) => route('user.leads', array_merge(request()->except(['email_status', 'follow_up', 'page']), ['mode' => 'auto', 'follow_up' => $n . '_' . $state]))])
+            <p class="mt-1 text-[11.5px] text-slate-500">Converted, closed and not interested leads are not counted as ready or upcoming. <a href="{{ route('user.email-follow-ups.index') }}" class="text-orange-600 hover:underline">Open Follow-ups</a> to send.</p>
+        </div>
+    @endif
 
 <!-- B · Search & filter workspace -->
 <div class="bg-white rounded-2xl border border-slate-200 mb-3 overflow-hidden">
@@ -458,6 +466,7 @@
     @if(!empty($folderId))<input type="hidden" name="folder_id" value="{{ $folderId }}">@endif
     @if($importedOnly)<input type="hidden" name="source" value="import">@endif
     @if(!empty($emailStatus))<input type="hidden" name="email_status" value="{{ $emailStatus }}">@endif
+    @if(!empty($followUpFilter))<input type="hidden" name="follow_up" value="{{ implode('_', $followUpFilter) }}">@endif
 </form>
 
 <!-- C · Lead types -->
@@ -949,6 +958,16 @@
                                             </div>
                                         @else
                                             <div class="text-[11px] text-slate-400 leading-tight">No email sent yet</div>
+                                        @endif
+                                        @if($fp = $followUpPeople[$lead->id] ?? null)
+                                            <div class="text-[11px] leading-tight" data-testid="lead-follow-up">
+                                                @if($fp['state'])
+                                                    <span class="font-medium {{ $fp['state'] === 'ready' ? 'text-orange-600' : 'text-slate-600' }}">Follow-up {{ count($fp['done']) + 1 }} {{ $fp['state'] === 'ready' ? 'ready' : 'on ' . \Illuminate\Support\Carbon::parse(min($fp['open']))->format('M j') }}</span>
+                                                @endif
+                                                @if($fp['done'])
+                                                    <span class="text-green-700">{{ $fp['state'] ? '· ' : '' }}{{ count($fp['done']) }} done</span>
+                                                @endif
+                                            </div>
                                         @endif
                                     </div>
                                 @else

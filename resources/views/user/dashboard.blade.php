@@ -53,7 +53,7 @@
 {{-- Phase 4: follow-up reminders (reminders only; nothing is sent automatically) --}}
 @if(\App\Services\PlanFeatures::enabled(auth()->user(), 'email_followups_enabled'))
     @php
-        $fuBase = \App\Models\EmailFollowUp::ownedBy(auth()->user()->getAccountOwner())->open();
+        $fuBase = \App\Models\EmailFollowUp::ownedBy(auth()->user()->getAccountOwner())->active();
         $fuOverdue = (clone $fuBase)->where('due_date', '<', today()->toDateString())->count();
         $fuToday = (clone $fuBase)->where('due_date', today()->toDateString())->count();
     @endphp
