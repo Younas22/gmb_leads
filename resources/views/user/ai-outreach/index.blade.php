@@ -21,6 +21,7 @@
         </div>
         <div class="ui-actions">
             <a href="{{ route('user.leads') }}" class="ui-btn"><i class="fas fa-plus"></i> Analyze leads</a>
+            <a href="{{ route('user.ai-outreach.external') }}" class="ui-btn-light" data-testid="own-agent"><i class="fas fa-robot"></i> Use your own AI agent</a>
             <a href="{{ route('user.ai-profile.index') }}" class="ui-btn-light"><i class="fas fa-user-tie"></i> AI Sales Profile</a>
         </div>
     </div>

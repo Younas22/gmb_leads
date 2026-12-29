@@ -44,6 +44,27 @@ class FolderSendTest extends ResendTestCase
         ], $extra));
     }
 
+    public function test_leads_analysed_by_the_users_own_agent_can_be_sent_as_a_campaign(): void
+    {
+        $user = $this->resendUser();
+        $this->connect($user);
+        $lead = $this->makeLead($user, ['name' => 'Agent Travel', 'email' => 'a@agent.example']);
+
+        $page = $this->actingAs($user)->followingRedirects()->post('/user/ai-outreach/external', ['folder_name' => 'Agent leads', 'items' => [$lead->id => [
+            'business_summary' => 'A travel agency.', 'opportunity' => 'No online booking.', 'subject' => 'Written by my agent',
+            'message' => "Hi there,\n\nI looked at your travel pages and have one idea for bookings.",
+        ]]])->assertOk();
+        $folder = LeadFolder::sole();
+        $page->assertSee('Set up campaign')->assertSee('folder_id=' . $folder->id);
+
+        $this->get('/user/campaigns/folder-send?folder_id=' . $folder->id)->assertOk()->assertSee('Written by my agent');
+        $draft = AiEmailDraft::sole();
+        $this->assertNotSame('approved', $draft->review_status, 'Saving alone approves nothing');
+        $this->start($user, $folder, ['expected_ready' => 1])->assertSessionHasNoErrors();
+        $this->assertSame('approved', $draft->fresh()->review_status);
+        $this->assertSame(1, \App\Models\LeadFolderSend::sole()->total);
+    }
+
     public function test_analysed_leads_can_be_put_into_folders_and_filtered(): void
     {
         $user = $this->resendUser();

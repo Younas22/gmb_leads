@@ -31,6 +31,7 @@ class AiLeadAnalysis extends Model
     public const WEBSITE_VERIFIED = 'verified';
     public const WEBSITE_UNREACHABLE = 'unreachable';
     public const WEBSITE_BLOCKED = 'blocked';
+    public const WEBSITE_EXTERNAL = 'external'; // analysed by the user's own AI agent, not by our website check
 
     public const OPEN_STATUSES = [self::STATUS_PENDING, self::STATUS_ANALYZING];
     public const RETRYABLE_STATUSES = [self::STATUS_FAILED, self::STATUS_QUOTA_EXHAUSTED];
@@ -50,6 +51,7 @@ class AiLeadAnalysis extends Model
         self::WEBSITE_VERIFIED => 'Website checked',
         self::WEBSITE_UNREACHABLE => 'Website could not be loaded',
         self::WEBSITE_BLOCKED => 'Website check not allowed',
+        self::WEBSITE_EXTERNAL => 'Analysed by your AI agent',
     ];
 
     protected $guarded = ['id'];

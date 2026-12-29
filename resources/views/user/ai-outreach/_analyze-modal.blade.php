@@ -12,6 +12,7 @@
         <div id="cnmAnalyzeBody" class="p-5 text-sm text-gray-700">
             <p><i class="fas fa-spinner fa-spin text-orange-500 mr-1"></i> Checking your selection…</p>
         </div>
+        <p class="px-5 pb-4 text-sm text-gray-600">Have your own AI agent (Muse, ChatGPT…)? <button type="button" onclick="cnmOwnAgent(cnmAnalyzeIds())" class="font-medium text-orange-600 hover:underline">Let it write these instead</button>, without using your AI quota.</p>
         <div class="p-5 pt-0 flex flex-col-reverse sm:flex-row sm:justify-end gap-2">
             <button type="button" onclick="cnmCloseAnalyze()" class="px-4 py-2 rounded-lg border border-gray-300 text-gray-700 text-sm hover:bg-gray-50">Cancel</button>
             <button type="button" id="cnmAnalyzeConfirm" onclick="cnmConfirmAnalyze()" disabled class="px-4 py-2 rounded-lg bg-orange-500 hover:bg-orange-600 text-white text-sm font-semibold disabled:opacity-50 disabled:cursor-not-allowed">Start analysis</button>
@@ -44,6 +45,16 @@ window.cnmAiOutreachEnabled = true;
         try { data = await res.json(); } catch (e) {}
         return { ok: res.ok, status: res.status, data };
     }
+
+    // "Your own AI agent" page for these leads (no selection = the next leads without an analysis)
+    window.cnmAnalyzeIds = () => selectedIds;
+    window.cnmOwnAgent = ids => {
+        if (ids.length > {{ \App\Services\Ai\Outreach\ExternalAnalysis::MAX_LEADS }}) {
+            alert('Select at most {{ \App\Services\Ai\Outreach\ExternalAnalysis::MAX_LEADS }} leads for your own AI agent.');
+            return;
+        }
+        window.location.href = @js(route('user.ai-outreach.external')) + (ids.length ? '?leads=' + ids.join(',') : '');
+    };
 
     window.cnmOpenAnalyze = async function (ids) {
         selectedIds = (ids || []).map(n => parseInt(n, 10)).filter(n => n > 0);

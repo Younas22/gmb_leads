@@ -101,6 +101,7 @@ class LeadFacts
             AiLeadAnalysis::WEBSITE_NONE => 'No website URL is on file for this lead. The website was NOT checked. Do not say or imply the business has no website, and do not mention website problems.',
             AiLeadAnalysis::WEBSITE_INVALID => 'The website URL on file is not valid, so the website was NOT checked. Do not mention website problems.',
             AiLeadAnalysis::WEBSITE_BLOCKED => 'The website could not be checked (not allowed). Do not mention website problems.',
+            AiLeadAnalysis::WEBSITE_EXTERNAL => 'The website was not checked by this system. Do not mention website problems.',
             default => 'The website could not be loaded when checked. Do not draw conclusions about it and do not mention website problems.',
         };
     }

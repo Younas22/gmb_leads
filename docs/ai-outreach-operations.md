@@ -139,3 +139,14 @@ Users send **approved** drafts one at a time from their own Gmail (OAuth scope `
 **Analytics** counts describe emails queued in the selected period. Reply rate = replies on accepted emails / accepted emails. Estimated click rate = tracked accepted emails with a probable-person click / tracked accepted emails. There is no open rate or delivery rate (no reliable data).
 
 **Deploy**: `git pull`, `php artisan migrate --force` (6 new migrations `2026_11_17_*`), `php artisan optimize:clear`, `config:cache`, `route:cache`, `view:cache`, then `php artisan gmail:status`. No new queue worker or cron line is needed.
+
+## 8. Analysis by the user's own AI agent
+
+`/user/ai-outreach/external` lets an outside agent (Muse, ChatGPT, Claude…) analyse leads and write
+the emails, either in the form on the page or as pasted JSON. Service: `ExternalAnalysis`.
+
+- Stored as a normal completed analysis with a current draft (`model = external-agent`), so the
+  "AI analysed" label, approval, folder campaigns and follow-ups work as usual.
+- Our AI is not called and no AI quota is used. Works while `ANTHROPIC_API_KEY` is empty.
+- Same plan feature as AI Outreach. At most 50 leads per save; any problem means nothing is saved.
+- Saving sends nothing. The signature from the AI Sales Profile is added automatically.

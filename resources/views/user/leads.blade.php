@@ -689,6 +689,9 @@
                             <button type="button" onclick="cnmOpenAnalyze(getSelectedLeadIds())" class="cnm-btn cnm-btn-primary col-span-2" data-testid="analyze-with-ai" title="Analyze with AI">
                                 <i class="fas fa-wand-magic-sparkles" aria-hidden="true"></i> Analyze<span class="cnm-lbl-x">&nbsp;with AI</span>
                             </button>
+                            <button type="button" onclick="cnmOwnAgent(getSelectedLeadIds())" class="cnm-btn cnm-btn-neutral col-span-2" data-testid="own-agent" title="Use your own AI agent (Muse, ChatGPT…)" aria-label="Use your own AI agent">
+                                <i class="fas fa-robot text-slate-500" aria-hidden="true"></i><span class="cnm-lbl-x">Own AI agent</span>
+                            </button>
                         @endif
                     </div>
                 </div>

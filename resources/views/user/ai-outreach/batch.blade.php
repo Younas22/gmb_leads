@@ -32,6 +32,18 @@
         @endif
     </div>
 
+    @if($saved = session('external_saved'))
+        <div class="bg-white border border-orange-100 rounded-2xl p-5 flex flex-wrap items-center justify-between gap-3 text-sm text-gray-700" data-testid="external-next">
+            <p>{{ $saved['folder_id'] ? 'These leads are in the folder "' . $saved['folder_name'] . '". Check the emails, then set up the campaign.' : 'Check the emails below. To send them as a campaign, put the leads in a folder first.' }}</p>
+            <div class="flex flex-wrap gap-2">
+                @if($saved['folder_id'] && (app(\App\Services\Outreach\FolderSendService::class)->providers(auth()->user()) !== [] || \App\Services\PlanFeatures::enabled(auth()->user(), 'gmail_sending_enabled')))
+                    <a href="{{ route('user.folder-sends.create', ['folder_id' => $saved['folder_id']]) }}" class="inline-flex items-center gap-2 font-semibold px-4 py-2 rounded-lg bg-orange-500 hover:bg-orange-600 text-white"><i class="fas fa-paper-plane"></i> Set up campaign</a>
+                @endif
+                <a href="{{ route('user.ai-outreach.external') }}" class="inline-flex items-center gap-2 font-medium px-4 py-2 rounded-lg border border-gray-300 hover:bg-gray-50">Next leads</a>
+            </div>
+        </div>
+    @endif
+
     <div class="bg-white border border-gray-200 rounded-2xl">
         @include('user.ai-outreach._table', ['rows' => $items])
         @if($items->hasPages())

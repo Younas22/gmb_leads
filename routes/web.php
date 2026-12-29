@@ -306,6 +306,10 @@ Route::middleware(['web', 'auth'])->group(function () {
 
                         Route::get('/', [$c, 'index'])->name('index');
                         Route::post('/folders/add', [$c, 'addToFolder'])->middleware('throttle:ai-outreach-write')->name('folders.add');
+                        // Analysis and emails written by the user's own AI agent (no AI quota)
+                        $x = App\Http\Controllers\AiOutreach\ExternalAnalysisController::class;
+                        Route::get('/external', [$x, 'create'])->name('external');
+                        Route::post('/external', [$x, 'store'])->middleware('throttle:ai-outreach-write')->name('external.store');
                         Route::get('/usage', [$c, 'usage'])->name('usage');
                         Route::post('/estimate', [$c, 'estimate'])->middleware('throttle:ai-outreach-read')->name('estimate');
                         Route::post('/analyze', [$c, 'start'])->middleware('throttle:ai-outreach-write')->name('start');
