@@ -106,9 +106,10 @@
     .cnm-fdd-btn:hover { border-color: #b6c2d2; }
     .cnm-fdd-btn:focus-visible, .cnm-fdd-btn[aria-expanded="true"] { outline: none; border-color: #f97316; box-shadow: 0 0 0 3px rgba(249, 115, 22, .15); }
     .cnm-fdd-n { margin-left: auto; flex-shrink: 0; min-width: 22px; height: 20px; padding: 0 7px; border-radius: 999px; background: #f1f5f9; color: #475569; font-size: 11px; font-weight: 600; display: inline-flex; align-items: center; justify-content: center; }
-    .cnm-fdd-menu { position: absolute; left: 0; top: calc(100% + 6px); z-index: 40; width: max(100%, 260px); background: #fff; border: 1px solid #e2e8f0; border-radius: 12px; box-shadow: 0 16px 32px -12px rgba(15, 23, 42, .25); padding: 6px; }
-    @media (max-width: 639px) { .cnm-fdd-menu { left: auto; right: 0; max-width: calc(100vw - 24px); } }
+    .cnm-fdd-menu { position: absolute; left: 0; top: calc(100% + 6px); z-index: 40; width: max-content; min-width: 100%; max-width: min(560px, calc(100vw - 64px)); background: #fff; border: 1px solid #e2e8f0; border-radius: 12px; box-shadow: 0 16px 32px -12px rgba(15, 23, 42, .25); padding: 6px; }
+    @media (max-width: 639px) { .cnm-fdd-menu { width: 100%; max-width: 100%; } }
     .cnm-fdd-head { display: flex; align-items: center; justify-content: space-between; padding: 4px 8px 6px; font-size: 11px; font-weight: 600; letter-spacing: .03em; text-transform: uppercase; color: #94a3b8; }
+    .cnm-fdd-ai { color: #047857; font-weight: 700; }
     .cnm-fdd-sub { color: #94a3b8; font-weight: 400; flex-shrink: 0; }
     /* Folder chips scroll sideways without a visible bar: "+N more" and the dropdown always show every folder */
     .cnm-noscroll { scrollbar-width: none; }
@@ -119,6 +120,7 @@
     .cnm-fdd-item:hover, .cnm-fdd-item:focus-visible { background: #fff7ed; color: #c2410c; outline: none; }
     .cnm-fdd-item.is-active { background: #f8fafc; font-weight: 600; }
     .cnm-fdd-item.is-active .cnm-fdd-n { background: #0f172a; color: #fff; }
+    .cnm-fdd-item.is-active .cnm-fdd-ai { color: #6ee7b7; }
 
     /* Filter selects with a leading icon */
     .cnm-f { position: relative; }
@@ -548,28 +550,28 @@
     @if($folders->count() > 0)
         @php
             $folderMenu = collect([
-                ['key' => '', 'name' => 'All Folders', 'count' => $stats['total'], 'icon' => 'fas fa-layer-group text-slate-400', 'params' => $folderBaseParams],
-                ['key' => 'none', 'name' => 'No folder', 'count' => $noFolderCount, 'icon' => 'far fa-folder text-slate-400', 'params' => array_merge($folderBaseParams, ['folder_id' => 'none'])],
+                ['key' => '', 'name' => 'All Folders', 'count' => $stats['total'], 'ai' => $analysedCount, 'icon' => 'fas fa-layer-group text-slate-400', 'params' => $folderBaseParams],
+                ['key' => 'none', 'name' => 'No folder', 'count' => $noFolderCount, 'ai' => $noFolderAnalysed, 'icon' => 'far fa-folder text-slate-400', 'params' => array_merge($folderBaseParams, ['folder_id' => 'none'])],
             ])->concat($folders->map(fn ($folder) => [
-                'key' => (string) $folder->id, 'name' => $folder->name, 'count' => $folder->leads_count,
+                'key' => (string) $folder->id, 'name' => $folder->name, 'count' => $folder->leads_count, 'ai' => $folder->analysed_count,
                 'icon' => 'fas fa-folder ' . ($folderDots[$folder->color] ?? $folderDots['blue']),
                 'params' => array_merge($folderBaseParams, ['folder_id' => $folder->id]),
             ]));
             $folderCurrent = $folderMenu->firstWhere('key', (string) ($folderId ?? '')) ?? $folderMenu->first();
         @endphp
-        <div class="relative flex-1 sm:flex-none sm:w-60 min-w-0" data-testid="folder-dropdown">
+        <div class="relative order-1 sm:order-none w-full sm:w-80 flex-none min-w-0" data-testid="folder-dropdown">
             <button type="button" id="folderJump" class="cnm-fdd-btn" aria-haspopup="listbox" aria-expanded="false" aria-controls="folderJumpMenu"
                     aria-label="Folder: {{ $folderCurrent['name'] }}" title="{{ $folderCurrent['name'] }}" onclick="cnmFolderMenu()">
                 <i class="{{ $folderCurrent['icon'] }} text-[13px]" aria-hidden="true"></i>
                 <span class="truncate min-w-0 text-left">{{ $folderCurrent['name'] }}</span>
                 @if($folderCurrent['key'] === '')<span class="cnm-fdd-sub">({{ $folders->count() }})</span>@endif
-                <span class="cnm-fdd-n" title="{{ number_format($folderCurrent['count']) }} leads">{{ number_format($folderCurrent['count']) }}</span>
+                @include('user.leads._folder-count', ['count' => $folderCurrent['count'], 'ai' => $folderCurrent['ai']])
                 <i class="fas fa-chevron-down text-[10px] text-slate-400 flex-shrink-0" aria-hidden="true"></i>
             </button>
             <div id="folderJumpMenu" class="cnm-fdd-menu hidden" role="listbox" aria-label="Folders">
                 <div class="cnm-fdd-head" data-testid="folder-menu-total">
                     <span>{{ $folders->count() }} {{ \Illuminate\Support\Str::plural('folder', $folders->count()) }}</span>
-                    <span>Leads</span>
+                    @if($analysedCount === null)<span>Leads</span>@else<span><span class="cnm-fdd-ai">AI analysed</span> / not yet</span>@endif
                 </div>
                 @if($folders->count() > 6)
                     <div class="relative mb-1.5">
@@ -585,8 +587,8 @@
                            data-name="{{ \Illuminate\Support\Str::lower($item['name']) }}" title="{{ $item['name'] }}"
                            class="cnm-fdd-item {{ $item['key'] === $folderCurrent['key'] ? 'is-active' : '' }}">
                             <i class="{{ $item['icon'] }} text-[12px] w-4 text-center flex-shrink-0" aria-hidden="true"></i>
-                            <span class="truncate min-w-0">{{ $item['name'] }}</span>
-                            <span class="cnm-fdd-n" title="{{ number_format($item['count']) }} leads">{{ number_format($item['count']) }}</span>
+                            <span class="min-w-0 break-words">{{ $item['name'] }}</span>
+                            @include('user.leads._folder-count', ['count' => $item['count'], 'ai' => $item['ai']])
                         </a>
                         @if($loop->index === 1 && $folders->count() > 0)<div class="my-1 border-t border-slate-100" aria-hidden="true"></div>@endif
                     @endforeach

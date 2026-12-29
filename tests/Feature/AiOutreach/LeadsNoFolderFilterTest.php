@@ -37,6 +37,33 @@ class LeadsNoFolderFilterTest extends OutreachTestCase
         $this->assertStringNotContainsString('data-lead-id="' . $loose->id . '"', $html);
     }
 
+    public function test_folder_dropdown_counts_analysed_and_not_analysed_leads(): void
+    {
+        $user = $this->seller();
+        $folder = LeadFolder::create(['user_id' => $user->id, 'name' => 'Dubai travel agencies with a long folder name', 'color' => 'blue']);
+        $leads = collect(range(1, 5))->map(fn () => $this->leadFor($user));
+        $folder->leads()->attach($leads->take(3)->pluck('id'));
+        $done = fn ($lead, $status = 'completed') => \App\Models\AiLeadAnalysis::create(['owner_user_id' => $user->id, 'created_by_user_id' => $user->id, 'saved_lead_id' => $lead->id, 'status' => $status]);
+        $done($leads[0]);
+        $done($leads[0]); // analysed twice still counts once
+        $done($leads[1], 'failed');
+        $done($leads[4]);
+
+        foreach ([[], ['folder_id' => $folder->id]] as $params) {
+            $html = $this->actingAs($user)->get(route('user.leads', $params))->assertOk()->getContent();
+            $menu = substr($html, strpos($html, 'id="folderJumpMenu"'));
+            $menu = substr($menu, 0, strpos($menu, 'folderJumpEmpty'));
+            preg_match_all('/title="(\d+) AI analysed, (\d+) not analysed yet, (\d+) in total"/', $menu, $m, PREG_SET_ORDER);
+            // All folders, No folder, the folder
+            $this->assertSame([['2', '3', '5'], ['1', '1', '2'], ['1', '2', '3']], array_map(fn ($r) => array_slice($r, 1), $m));
+        }
+
+        // A plan without AI Outreach only shows totals
+        $plain = $this->seller(['ai_sales_profile_enabled' => 'false']);
+        LeadFolder::create(['user_id' => $plain->id, 'name' => 'Mine', 'color' => 'blue']);
+        $this->actingAs($plain)->get(route('user.leads'))->assertOk()->assertDontSee('not analysed yet');
+    }
+
     public function test_many_folders_show_three_chips_and_a_more_button_but_all_in_the_dropdown(): void
     {
         $user = $this->seller();

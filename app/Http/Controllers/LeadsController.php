@@ -147,6 +147,12 @@ public function index(Request $request)
     }
 
     // Stats: clone before status/category filters so counts are not skewed
+    // Folder dropdown: leads with a finished AI analysis (null = the plan has no AI Outreach, only totals are shown)
+    $analysedIds = \App\Services\PlanFeatures::enabled($user, 'ai_sales_profile_enabled') && \Illuminate\Support\Facades\Schema::hasTable('ai_lead_analyses')
+        ? \App\Models\AiLeadAnalysis::ownedBy($user->getAccountOwner())->where('status', \App\Models\AiLeadAnalysis::STATUS_COMPLETED)->whereNotNull('saved_lead_id')->select('saved_lead_id')
+        : null;
+    $analysedCount = $analysedIds ? (clone $query)->whereIn('saved_leads.id', $analysedIds)->count() : null;
+
     $statsRows = (clone $query)->get(['contact_status', 'website', 'total_reviews', 'last_review_date', 'seo_score', 'rating', 'follow_up_date']);
     $stats = [
         'total'          => $statsRows->count(),
@@ -350,18 +356,22 @@ public function index(Request $request)
     $accountOwnerId = ($user->isTeamMember() ? $user->company : $user)->id;
     $folders = LeadFolder::where('user_id', $accountOwnerId)
         ->withCount('leads')
+        ->when($analysedIds, fn ($q) => $q->withCount(['leads as analysed_count' => fn ($l) => $l->whereIn('saved_leads.id', $analysedIds)]))
         ->orderBy('name')
         ->get();
     $noFolderCount = $folders->isNotEmpty()
         ? SavedLead::whereIn('user_id', $userIds)->whereDoesntHave('folders')->count()
         : 0;
+    $noFolderAnalysed = $analysedIds && $noFolderCount
+        ? SavedLead::whereIn('user_id', $userIds)->whereDoesntHave('folders')->whereIn('saved_leads.id', $analysedIds)->count()
+        : ($analysedIds ? 0 : null);
 
     return view('user.leads', compact(
         'countries', 'user', 'leads', 'stats', 'categoryStats',
         'search', 'countryId', 'stateId', 'cityId',
         'status', 'rating', 'lastReview', 'reviewsCount',
         'hasEmail', 'hasPhone', 'hasWebsite', 'selectedUserId', 'leadCategory', 'hasFollowUp',
-        'folders', 'folderId', 'noFolderCount', 'importedOnly', 'importedCount', 'aiStates',
+        'folders', 'folderId', 'noFolderCount', 'analysedCount', 'noFolderAnalysed', 'importedOnly', 'importedCount', 'aiStates',
         'mode', 'emailStatus', 'emailStates', 'emailStats',
         'followUpPeople', 'followUpStages', 'followUpFilter'
     ));
